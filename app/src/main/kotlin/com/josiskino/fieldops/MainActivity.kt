@@ -28,7 +28,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.glance.appwidget.updateAll
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
@@ -39,11 +38,19 @@ import com.josiskino.fieldops.domain.Language
 import com.josiskino.fieldops.presentation.FieldOpsScreen
 import com.josiskino.fieldops.presentation.FieldOpsViewModel
 import com.josiskino.fieldops.sync.ConnectivityMonitor
+import com.josiskino.fieldops.sync.EXTRA_ACCEPT
 import com.josiskino.fieldops.sync.EXTRA_MAP_INTERVENTION
+import com.josiskino.fieldops.sync.EXTRA_NOTIFICATION_ID
+import com.josiskino.fieldops.sync.EXTRA_OPEN_INTERVENTION
+import com.josiskino.fieldops.sync.EXTRA_OPEN_PANE
+import com.josiskino.fieldops.sync.EXTRA_ROUTE_INTERVENTION
+import com.josiskino.fieldops.sync.EXTRA_TECHNICIAN
+import com.josiskino.fieldops.sync.FieldOpsNotifications
+import com.josiskino.fieldops.sync.enqueueAcceptance
 import com.josiskino.fieldops.sync.isDemoMissionId
 import com.josiskino.fieldops.sync.PushRegistrationWorker
 import com.josiskino.fieldops.sync.SyncScheduler
-import com.josiskino.fieldops.widget.FieldOpsWidget
+import com.josiskino.fieldops.widget.FieldOpsWidgets
 import java.util.Locale
 import android.content.ContextWrapper
 import android.content.res.Resources
@@ -57,7 +64,22 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        handleNotificationAction(intent)
         notificationMapIntent = intent
+    }
+
+    /** Closes the alert that launched the activity and queues an acceptance when asked. */
+    private fun handleNotificationAction(intent: Intent?) {
+        intent ?: return
+        val notification = intent.getIntExtra(EXTRA_NOTIFICATION_ID, 0)
+        if (notification != 0) FieldOpsNotifications(this).cancel(notification)
+        val id = intent.getStringExtra(EXTRA_OPEN_INTERVENTION)?.takeIf(String::isDemoMissionId)
+        val owner = intent.getStringExtra(EXTRA_TECHNICIAN)
+        if (id != null && owner != null && intent.getBooleanExtra(EXTRA_ACCEPT, false)) {
+            enqueueAcceptance(this, id, owner)
+            // Only accept once if the activity is recreated with the same intent.
+            intent.removeExtra(EXTRA_ACCEPT)
+        }
     }
 
     private val model: FieldOpsViewModel by viewModels {
@@ -78,6 +100,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        if (savedInstanceState == null) handleNotificationAction(intent)
         notificationMapIntent = intent
         if (BuildConfig.SYNC_SERVER_URL.isNotBlank()) {
             lifecycleScope.launch {
@@ -96,7 +119,7 @@ class MainActivity : ComponentActivity() {
                 if (!state.loading) PushRegistrationWorker.schedule(this@MainActivity)
             }
             LaunchedEffect(state.interventions, state.technicianId) {
-                if (!state.loading) FieldOpsWidget().updateAll(this@MainActivity)
+                if (!state.loading) FieldOpsWidgets.updateAll(this@MainActivity)
             }
             val online by model.online.collectAsStateWithLifecycle()
             val error by model.error.collectAsStateWithLifecycle()
@@ -109,6 +132,9 @@ class MainActivity : ComponentActivity() {
                     FieldOpsScreen(
                         state, online, error, progress, model,
                         mapInterventionId = mapIntent?.getStringExtra(EXTRA_MAP_INTERVENTION)?.takeIf(String::isDemoMissionId),
+                        openInterventionId = mapIntent?.getStringExtra(EXTRA_OPEN_INTERVENTION)?.takeIf(String::isDemoMissionId),
+                        routeInterventionId = mapIntent?.getStringExtra(EXTRA_ROUTE_INTERVENTION)?.takeIf(String::isDemoMissionId),
+                        openPane = mapIntent?.getStringExtra(EXTRA_OPEN_PANE),
                         onMapRequestHandled = { notificationMapIntent = null },
                     )
                 }

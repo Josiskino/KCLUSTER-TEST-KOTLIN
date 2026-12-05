@@ -26,11 +26,23 @@
                 <action android:name="com.google.firebase.MESSAGING_EVENT" />
             </intent-filter>
         </service>
-        <receiver android:name=".widget.FieldOpsWidgetReceiver" android:exported="false">
+        <receiver android:name=".widget.FieldOpsWidgetReceiver" android:exported="false" android:label="@string/widget_title">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/field_ops_widget" />
+        </receiver>
+        <receiver android:name=".widget.UrgentWidgetReceiver" android:exported="false" android:label="@string/widget_urgent_title">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/field_ops_urgent_widget" />
+        </receiver>
+        <receiver android:name=".widget.SyncWidgetReceiver" android:exported="false" android:label="@string/widget_sync_title">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/field_ops_sync_widget" />
         </receiver>
         <receiver android:name=".sync.AssignmentNotificationAction" android:exported="false" />
         <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTop">

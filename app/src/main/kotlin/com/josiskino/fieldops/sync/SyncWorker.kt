@@ -1,12 +1,11 @@
 package com.josiskino.fieldops.sync
 
 import android.content.Context
-import androidx.glance.appwidget.updateAll
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import com.josiskino.fieldops.domain.OperationsRepository
-import com.josiskino.fieldops.widget.FieldOpsWidget
+import com.josiskino.fieldops.widget.FieldOpsWidgets
 import java.io.IOException
 import org.koin.core.context.GlobalContext
 
@@ -34,7 +33,8 @@ class SyncWorker(context: Context, parameters: WorkerParameters) : CoroutineWork
         } catch (_: IOException) {
             // Retention cleanup runs again after the next synchronization.
         }
-        FieldOpsWidget().updateAll(applicationContext)
+        if (report.retryable == 0) FieldOpsWidgets.markSynced(applicationContext)
+        FieldOpsWidgets.updateAll(applicationContext)
         return if (report.retryable > 0) Result.retry() else Result.success()
     }
 }

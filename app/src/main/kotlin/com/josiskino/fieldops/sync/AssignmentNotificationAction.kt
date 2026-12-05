@@ -18,19 +18,28 @@ import org.koin.core.context.GlobalContext
 
 internal const val EXTRA_MAP_INTERVENTION = "fieldops.map_intervention"
 internal const val EXTRA_TECHNICIAN = "fieldops.technician"
+internal const val EXTRA_OPEN_INTERVENTION = "fieldops.open_intervention"
+internal const val EXTRA_ACCEPT = "fieldops.accept"
+internal const val EXTRA_NOTIFICATION_ID = "fieldops.notification_id"
+internal const val EXTRA_ROUTE_INTERVENTION = "fieldops.route_intervention"
+internal const val EXTRA_OPEN_PANE = "fieldops.open_pane"
 
-internal fun String.isDemoMissionId() = matches(Regex("job-([1-9]|1[0-9]|2[0-4])"))
+/** Queues the acceptance so it is sent once the network allows it. */
+internal fun enqueueAcceptance(context: Context, id: String, owner: String) {
+    val request = OneTimeWorkRequestBuilder<AcceptAssignmentWorker>()
+        .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+        .setInputData(workDataOf(EXTRA_MAP_INTERVENTION to id, EXTRA_TECHNICIAN to owner))
+        .build()
+    WorkManager.getInstance(context).enqueueUniqueWork("fieldops-accept-$id-$owner", ExistingWorkPolicy.KEEP, request)
+}
+
+internal fun String.isDemoMissionId() = matches(Regex("job-([1-9]|[12][0-9]|3[0-6])"))
 
 class AssignmentNotificationAction : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val id = intent.getStringExtra(EXTRA_MAP_INTERVENTION)?.takeIf(String::isDemoMissionId) ?: return
         val owner = intent.getStringExtra(EXTRA_TECHNICIAN) ?: return
-        val request = OneTimeWorkRequestBuilder<AcceptAssignmentWorker>()
-            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
-            .setInputData(workDataOf(EXTRA_MAP_INTERVENTION to id, EXTRA_TECHNICIAN to owner))
-            .build()
-        WorkManager.getInstance(context)
-            .enqueueUniqueWork("fieldops-accept-$id-$owner", ExistingWorkPolicy.KEEP, request)
+        enqueueAcceptance(context, id, owner)
     }
 }
 
