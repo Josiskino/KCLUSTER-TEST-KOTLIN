@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -31,6 +33,14 @@ require(mapsApiKey.isEmpty() || mapsApiKey.matches(Regex("AIza[A-Za-z0-9_-]{35}"
     "Invalid Google Maps Android SDK key in .env"
 }
 
+val releaseSigning = rootProject.file("key.properties").takeIf { it.isFile }?.let { file ->
+    Properties().apply { file.inputStream().use(::load) }
+}
+val versionCodeProperty = providers.gradleProperty("fieldOps.versionCode").orElse("1").get()
+require(versionCodeProperty.matches(Regex("[1-9][0-9]{0,8}"))) { "Invalid FieldOps version code" }
+val versionNameProperty = providers.gradleProperty("fieldOps.versionName").orElse("1.0").get()
+require(versionNameProperty.matches(Regex("[0-9A-Za-z._-]+"))) { "Invalid FieldOps version name" }
+
 android {
     namespace = "com.josiskino.fieldops"
     compileSdk = 36
@@ -38,13 +48,30 @@ android {
         applicationId = "com.josiskino.fieldops"
         minSdk = 29
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = versionCodeProperty.toInt()
+        versionName = versionNameProperty
         manifestPlaceholders["googleMapsApiKey"] = mapsApiKey
         buildConfigField("boolean", "GOOGLE_MAPS_CONFIGURED", mapsApiKey.isNotEmpty().toString())
         buildConfigField("String", "SYNC_SERVER_URL", "\"$syncServerUrl\"")
     }
+    signingConfigs {
+        if (releaseSigning != null) {
+            create("release") {
+                storeFile = rootProject.file(requireNotNull(releaseSigning.getProperty("storeFile")) { "storeFile missing in key.properties" })
+                storePassword = releaseSigning.getProperty("storePassword")
+                keyAlias = releaseSigning.getProperty("keyAlias")
+                keyPassword = releaseSigning.getProperty("keyPassword")
+            }
+        }
+    }
     buildTypes {
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            // Without key.properties the release APK stays unsigned instead of falling back to the debug key.
+            signingConfig = signingConfigs.findByName("release")
+        }
         debug {
             applicationIdSuffix = when {
                 demoInstance.isNotEmpty() -> "." + demoInstance
