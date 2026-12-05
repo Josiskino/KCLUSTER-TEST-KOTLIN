@@ -1,0 +1,83 @@
+import { createServer } from 'node:http';
+import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
+
+const statuses = new Set(['SCHEDULED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED']);
+
+export function createDemoServer({ stateFile } = {}) {
+  let data = stateFile && existsSync(stateFile)
+    ? JSON.parse(readFileSync(stateFile, 'utf8'))
+    : { interventions: {}, receipts: {} };
+
+  return createServer(async (request, response) => {
+    const json = (code, body) => {
+      response.writeHead(code, { 'content-type': 'application/json; charset=utf-8' });
+      response.end(JSON.stringify(body));
+    };
+    if (request.method === 'GET' && request.url === '/interventions') {
+      return json(200, Object.values(data.interventions));
+    }
+    if (request.method !== 'POST' || request.url !== '/operations') {
+      return json(404, { error: 'not_found' });
+    }
+
+    try {
+      const chunks = [];
+      let bytes = 0;
+      for await (const chunk of request) {
+        bytes += chunk.length;
+        if (bytes > 8_192) return json(413, { error: 'payload_too_large' });
+        chunks.push(chunk);
+      }
+      const operation = JSON.parse(Buffer.concat(chunks).toString());
+      if (
+        !/^job-([1-9]|1[0-9]|2[0-4])$/.test(operation.id) ||
+        !/^[0-9a-f-]{36}$/.test(operation.operationId) ||
+        !statuses.has(operation.status) ||
+        !statuses.has(operation.previousStatus) ||
+        !Number.isSafeInteger(operation.baseRevision) ||
+        operation.baseRevision < 0 ||
+        !Number.isSafeInteger(operation.updatedAt)
+      ) {
+        return json(400, { error: 'invalid_operation' });
+      }
+      const receipt = data.receipts[operation.operationId];
+      if (receipt) return json(200, receipt);
+      const current = data.interventions[operation.id] ?? {
+        id: operation.id,
+        status: operation.previousStatus,
+        revision: 0,
+        updatedAt: 0,
+      };
+      if (current.revision !== operation.baseRevision) return json(409, current);
+
+      const accepted = {
+        id: operation.id,
+        status: operation.status,
+        revision: current.revision + 1,
+        updatedAt: Date.now(),
+      };
+      const next = {
+        interventions: { ...data.interventions, [operation.id]: accepted },
+        receipts: { ...data.receipts, [operation.operationId]: accepted },
+      };
+      if (stateFile) {
+        writeFileSync(stateFile + '.tmp', JSON.stringify(next));
+        renameSync(stateFile + '.tmp', stateFile);
+      }
+      data = next;
+      return json(200, accepted);
+    } catch (error) {
+      if (error instanceof SyntaxError) return json(400, { error: 'invalid_json' });
+      return json(500, { error: 'storage_failure' });
+    }
+  });
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+  const port = Number(process.env.FIELDOPS_PORT ?? 8787);
+  const stateFile = process.env.FIELDOPS_STATE_FILE ?? 'backend/.fieldops-state.json';
+  createDemoServer({ stateFile }).listen(port, '127.0.0.1', () => {
+    console.log('FieldOps demo server is listening on port ' + port);
+  });
+}

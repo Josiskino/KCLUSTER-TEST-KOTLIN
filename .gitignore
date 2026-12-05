@@ -8,3 +8,4 @@ google-services.json
 *.keystore
 *.jks
 .DS_Store
+backend/.fieldops-state.json*
