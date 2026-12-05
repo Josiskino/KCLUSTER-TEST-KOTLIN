@@ -1,6 +1,7 @@
 import { createServer } from 'node:http';
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
+import { createEvidenceStore, validClosure } from './evidence.mjs';
 
 const statuses = new Set(['SCHEDULED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED']);
 
@@ -9,11 +10,25 @@ export function createDemoServer({ stateFile } = {}) {
     ? JSON.parse(readFileSync(stateFile, 'utf8'))
     : { interventions: {}, receipts: {} };
 
+  const evidence = createEvidenceStore(stateFile && stateFile + '.evidence');
+
   return createServer(async (request, response) => {
     const json = (code, body) => {
       response.writeHead(code, { 'content-type': 'application/json; charset=utf-8' });
       response.end(JSON.stringify(body));
     };
+    if (request.method === 'PUT' && request.url.startsWith('/evidence/')) {
+      try {
+        const code = await evidence.upload(request.url.slice('/evidence/'.length), request);
+        if (code === 204) {
+          response.writeHead(204);
+          return response.end();
+        }
+        return json(code, { error: 'evidence_rejected' });
+      } catch {
+        return json(500, { error: 'evidence_storage_failure' });
+      }
+    }
     if (request.method === 'GET' && request.url === '/interventions') {
       return json(200, Object.values(data.interventions));
     }
@@ -51,11 +66,14 @@ export function createDemoServer({ stateFile } = {}) {
       };
       if (current.revision !== operation.baseRevision) return json(409, current);
 
+      if (!validClosure(operation, evidence)) return json(422, { error: 'invalid_closure' });
+
       const accepted = {
         id: operation.id,
         status: operation.status,
         revision: current.revision + 1,
         updatedAt: Date.now(),
+        ...(operation.evidence === undefined ? {} : { evidence: operation.evidence, checklist: operation.checklist }),
       };
       const next = {
         interventions: { ...data.interventions, [operation.id]: accepted },

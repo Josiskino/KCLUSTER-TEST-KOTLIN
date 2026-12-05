@@ -52,7 +52,7 @@ internal fun SyncQueue(
                             modifier = Modifier.fillMaxWidth(),
                         )
                         Text(stringResource(
-                            R.string.sync_result, progress.report.sent, progress.report.retryable, progress.report.conflicts,
+                            R.string.sync_result, progress.report.sent, progress.report.retryable, progress.report.conflicts + progress.report.rejected,
                         ))
                     }
                 }
@@ -89,6 +89,8 @@ internal fun SyncQueue(
                                 Text(stringResource(R.string.keep_remote))
                             }
                         }
+                    } else if (operation.lastError == "rejected") {
+                        Text(stringResource(R.string.sync_rejected), color = MaterialTheme.colorScheme.error)
                     } else {
                         Text(stringResource(R.string.pending))
                     }

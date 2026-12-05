@@ -25,7 +25,10 @@ class SyncScheduler(context: Context) {
             val total = progress.getInt("total", 0)
             if (total == 0) null else SyncProgress(
                 total,
-                SyncReport(progress.getInt("sent", 0), progress.getInt("retryable", 0), progress.getInt("conflicts", 0)),
+                SyncReport(
+                    progress.getInt("sent", 0), progress.getInt("retryable", 0),
+                    progress.getInt("conflicts", 0), progress.getInt("rejected", 0),
+                ),
             )
         }
     }.distinctUntilChanged()

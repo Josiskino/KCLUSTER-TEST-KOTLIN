@@ -24,10 +24,12 @@ class FieldOpsData(
         "fieldops.db",
     ).addMigrations(OUTBOX_MIGRATION, EVIDENCE_MIGRATION).build()
 
+    private val files = EvidenceFiles(context.filesDir.resolve("intervention-evidence"))
+
     val operations: OperationsRepository = RoomOperationsRepository(
         database = database,
-        gateway = if (serverUrl.isBlank()) LocalDemoGateway else HttpSyncGateway(serverUrl),
-        files = EvidenceFiles(context.filesDir.resolve("intervention-evidence")),
+        gateway = if (serverUrl.isBlank()) LocalDemoGateway else HttpSyncGateway(serverUrl, files),
+        files = files,
         clock = Clock.systemUTC(),
         scheduleSync = scheduleSync,
     )

@@ -20,11 +20,12 @@ class SyncWorker(context: Context, parameters: WorkerParameters) : CoroutineWork
                     "sent" to progress.report.sent,
                     "retryable" to progress.report.retryable,
                     "conflicts" to progress.report.conflicts,
+                    "rejected" to progress.report.rejected,
                 ))
                 notifications.syncProgress(progress)
             }
         }
-        if (hasOperations) notifications.syncFinished(report.sent, report.retryable, report.conflicts)
+        if (hasOperations) notifications.syncFinished(report)
         return if (report.retryable > 0) Result.retry() else Result.success()
     }
 }

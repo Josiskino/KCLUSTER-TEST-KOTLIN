@@ -33,3 +33,44 @@ test('shares a committed status, deduplicates retries, and reports stale revisio
   assert.deepEqual(await conflict.json(), receipt);
   assert.deepEqual(await (await fetch(base + '/interventions')).json(), [receipt]);
 });
+
+test('requires uploaded evidence before closure and accepts identical upload retries', async (t) => {
+  const server = createDemoServer().listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => server.close());
+  const base = 'http://127.0.0.1:' + server.address().port;
+  const photo = randomUUID() + '.jpg';
+  const signature = randomUUID() + '.png';
+  const jpg = Buffer.from('ffd8ff0001020304', 'hex');
+  const png = Buffer.from('89504e470d0a1a0a01020304', 'hex');
+  const upload = (id, type, body) =>
+    fetch(base + '/evidence/' + id, { method: 'PUT', headers: { 'content-type': type }, body });
+  const operation = {
+    id: 'job-1',
+    operationId: randomUUID(),
+    previousStatus: 'IN_PROGRESS',
+    status: 'COMPLETED',
+    baseRevision: 0,
+    updatedAt: Date.now(),
+    checklist: [{ id: 'job-1-0', checked: true }],
+    evidence: {
+      beforePhotoId: photo,
+      signatureId: signature,
+      signer: 'Demo signer',
+      signedAt: Date.now(),
+      observations: 'Fixture',
+    },
+  };
+  const send = () => fetch(base + '/operations', { method: 'POST', body: JSON.stringify(operation) });
+  assert.equal((await send()).status, 422);
+  assert.equal((await upload(photo, 'image/jpeg', jpg)).status, 204);
+  assert.equal((await upload(photo, 'image/jpeg', jpg)).status, 204);
+  assert.equal((await upload(photo, 'image/jpeg', Buffer.concat([jpg, Buffer.of(5)]))).status, 409);
+  assert.equal((await upload(signature, 'image/png', png)).status, 204);
+  const completed = await send();
+  assert.equal(completed.status, 200);
+  const receipt = await completed.json();
+  assert.deepEqual(receipt.evidence, operation.evidence);
+  assert.deepEqual(receipt.checklist, operation.checklist);
+  assert.deepEqual(await (await send()).json(), receipt);
+});

@@ -57,10 +57,10 @@ data class SyncOperation(
     val remoteStatus: InterventionStatus?,
 )
 
-data class SyncReport(val sent: Int, val retryable: Int, val conflicts: Int)
+data class SyncReport(val sent: Int, val retryable: Int, val conflicts: Int, val rejected: Int = 0)
 
 data class SyncProgress(val total: Int, val report: SyncReport) {
-    val processed: Int get() = report.sent + report.retryable + report.conflicts
+    val processed: Int get() = report.sent + report.retryable + report.conflicts + report.rejected
 }
 
 interface OperationsRepository {

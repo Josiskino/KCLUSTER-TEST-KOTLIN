@@ -216,10 +216,11 @@ internal class RoomOperationsRepository(
         var sent = 0
         var retryable = 0
         var conflicts = 0
+        var rejected = 0
         val operations = dao.operations()
-        val blocked = operations.filter { it.remoteRevision != null }.map { it.interventionId }.toSet()
+        val blocked = operations.filter { it.remoteRevision != null || it.lastError == "rejected" }.map { it.interventionId }.toSet()
         val batch = operations.filterNot { it.interventionId in blocked }
-        onProgress(SyncProgress(batch.size, SyncReport(sent, retryable, conflicts)))
+        onProgress(SyncProgress(batch.size, SyncReport(sent, retryable, conflicts, rejected)))
         for (queued in batch) {
             val operation = dao.firstOperationFor(queued.interventionId) ?: continue
             if (operation.id != queued.id || operation.remoteRevision != null) continue
@@ -232,6 +233,15 @@ internal class RoomOperationsRepository(
                     storeConflict(operation, result.status)
                     conflicts++
                 }
+                SendOutcome.Rejected -> {
+                    database.withTransaction {
+                        val current = dao.operation(operation.id) ?: return@withTransaction
+                        val local = dao.intervention(operation.interventionId) ?: return@withTransaction
+                        dao.updateIntervention(local.copy(syncState = SyncState.ERROR.name))
+                        dao.putOperation(current.copy(attempts = current.attempts + 1, lastError = "rejected"))
+                    }
+                    rejected++
+                }
                 SendOutcome.Retry -> {
                     database.withTransaction {
                         val current = dao.operation(operation.id) ?: return@withTransaction
@@ -240,10 +250,10 @@ internal class RoomOperationsRepository(
                     retryable++
                 }
             }
-            onProgress(SyncProgress(batch.size, SyncReport(sent, retryable, conflicts)))
+            onProgress(SyncProgress(batch.size, SyncReport(sent, retryable, conflicts, rejected)))
         }
         if (!refresh()) retryable++
-        SyncReport(sent, retryable, conflicts)
+        SyncReport(sent, retryable, conflicts, rejected)
     }
 
     override suspend fun refresh(): Boolean {

@@ -58,7 +58,7 @@
     <string name="token_copied">Token copied</string>
     <string name="notification_permission">Allow notifications</string>
     <string name="sync_start">Sending saved changes</string>
-    <string name="sync_result">Sent: %1$d · Retry: %2$d · Conflicts: %3$d</string>
+    <string name="sync_result">Sent: %1$d · Retry: %2$d · Errors: %3$d</string>
     <string name="urgent_channel">Urgent interventions</string>
     <string name="urgent_default_body">A new urgent intervention is available</string>
     <string name="offline_map">Schematic map</string>
@@ -93,4 +93,5 @@
     <string name="hold_to_validate">Hold to validate</string>
     <string name="continue_signature">Continue to signature</string>
     <string name="closure_requirements">Complete the checklist and take at least one photo to sign.</string>
+    <string name="sync_rejected">The server rejected this change. The local evidence is retained.</string>
 </resources>
