@@ -1,0 +1,71 @@
+package com.josiskino.fieldops.presentation
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import com.josiskino.fieldops.R
+import com.josiskino.fieldops.domain.ConflictResolution
+import com.josiskino.fieldops.domain.SyncOperationType
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun SyncQueue(
+    state: WorkspaceUiState,
+    onSync: () -> Unit,
+    onResolve: (String, ConflictResolution) -> Unit,
+) {
+    val interventions = state.interventions.associateBy { it.id }
+    LazyColumn(
+        modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        item { SectionHeading(stringResource(R.string.sync)) }
+        item {
+            Button(onClick = onSync, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.sync_now)) }
+        }
+        if (state.outbox.isEmpty()) item { Text(stringResource(R.string.outbox_empty)) }
+        items(state.outbox, key = { it.id }) { operation ->
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val change = stringResource(
+                        if (operation.type == SyncOperationType.START) R.string.change_start else R.string.change_complete,
+                    )
+                    Text(
+                        "${interventions[operation.interventionId]?.reference ?: operation.interventionId} · $change",
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                    Text(stringResource(R.string.attempt_count, operation.attempts))
+                    if (operation.lastError == "conflict") {
+                        Text(stringResource(R.string.conflict), color = MaterialTheme.colorScheme.error)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(onClick = { onResolve(operation.id, ConflictResolution.RETRY_LOCAL) }) {
+                                Text(stringResource(R.string.retry_local))
+                            }
+                            OutlinedButton(onClick = { onResolve(operation.id, ConflictResolution.KEEP_REMOTE) }) {
+                                Text(stringResource(R.string.keep_remote))
+                            }
+                        }
+                    } else {
+                        Text(stringResource(R.string.pending))
+                    }
+                }
+            }
+        }
+    }
+}

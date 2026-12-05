@@ -1,0 +1,76 @@
+package com.josiskino.fieldops.presentation
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.josiskino.fieldops.domain.ConflictResolution
+import com.josiskino.fieldops.domain.Intervention
+import com.josiskino.fieldops.domain.InterventionMetrics
+import com.josiskino.fieldops.domain.Language
+import com.josiskino.fieldops.domain.OperationsRepository
+import com.josiskino.fieldops.domain.Role
+import com.josiskino.fieldops.domain.SyncOperation
+import com.josiskino.fieldops.domain.Technician
+import com.josiskino.fieldops.domain.WorkspacePreferences
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+data class WorkspaceUiState(
+    val role: Role = Role.TECHNICIAN,
+    val language: Language = Language.SYSTEM,
+    val interventions: List<Intervention> = emptyList(),
+    val technicians: List<Technician> = emptyList(),
+    val outbox: List<SyncOperation> = emptyList(),
+    val metrics: InterventionMetrics = InterventionMetrics.from(emptyList()),
+    val loading: Boolean = true,
+) {
+    val visibleInterventions: List<Intervention>
+        get() = if (role == Role.MANAGER) interventions else interventions.filter { it.technicianId == DEMO_TECHNICIAN }
+
+    private companion object {
+        const val DEMO_TECHNICIAN = "tech-1"
+    }
+}
+
+class FieldOpsViewModel(
+    private val operations: OperationsRepository,
+    private val preferences: WorkspacePreferences,
+    network: Flow<Boolean>,
+    private val enqueueSync: () -> Unit,
+) : ViewModel() {
+    private val mutableError = MutableStateFlow(false)
+    val error = mutableError.asStateFlow()
+    val online = network.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+    val state = combine(
+        preferences.role, preferences.language, operations.interventions, operations.technicians, operations.outbox,
+    ) { role, language, interventions, technicians, outbox ->
+        WorkspaceUiState(role, language, interventions, technicians, outbox, InterventionMetrics.from(interventions), false)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), WorkspaceUiState())
+
+    fun selectRole(role: Role) = submit { preferences.setRole(role) }
+    fun selectLanguage(language: Language) = submit { preferences.setLanguage(language) }
+    fun start(id: String) = submit { operations.start(id) }
+    fun complete(id: String) = submit { operations.complete(id) }
+    fun resolve(id: String, resolution: ConflictResolution) = submit { operations.resolveConflict(id, resolution) }
+    fun sync() = enqueueSync()
+    fun dismissError() {
+        mutableError.value = false
+    }
+
+    private fun submit(action: suspend () -> Unit) {
+        viewModelScope.launch {
+            try {
+                action()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                mutableError.value = true
+            }
+        }
+    }
+}

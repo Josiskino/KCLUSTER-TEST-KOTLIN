@@ -1,23 +1,132 @@
 package com.josiskino.fieldops
 
+import android.content.res.Configuration
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import androidx.compose.material3.Typography
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import com.josiskino.fieldops.domain.Language
+import com.josiskino.fieldops.presentation.FieldOpsScreen
+import com.josiskino.fieldops.presentation.FieldOpsViewModel
+import com.josiskino.fieldops.sync.ConnectivityMonitor
+import com.josiskino.fieldops.sync.SyncScheduler
+import java.util.Locale
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import org.koin.core.context.GlobalContext
 
 class MainActivity : ComponentActivity() {
+    private val model: FieldOpsViewModel by viewModels {
+        viewModelFactory {
+            initializer {
+                val dependencies = GlobalContext.get()
+                FieldOpsViewModel(
+                    dependencies.get(),
+                    dependencies.get(),
+                    dependencies.get<ConnectivityMonitor>().connected,
+                    dependencies.get<SyncScheduler>()::request,
+                )
+            }
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        if (BuildConfig.SYNC_SERVER_URL.isNotBlank()) {
+            lifecycleScope.launch {
+                repeatOnLifecycle(Lifecycle.State.STARTED) {
+                    while (isActive) {
+                        if (model.online.value) model.sync()
+                        delay(5_000)
+                    }
+                }
+            }
+        }
         setContent {
-            MaterialTheme {
-                Surface {
-                    Text(getString(R.string.app_name))
+            val state by model.state.collectAsStateWithLifecycle()
+            val online by model.online.collectAsStateWithLifecycle()
+            val error by model.error.collectAsStateWithLifecycle()
+            WithWorkspaceLocale(state.language) {
+                MaterialTheme(
+                    colorScheme = if (isSystemInDarkTheme()) DARK_COLORS else LIGHT_COLORS,
+                    typography = FIELD_OPS_TYPOGRAPHY,
+                ) {
+                    FieldOpsScreen(state, online, error, model)
                 }
             }
         }
     }
+}
+
+@Composable
+private fun WithWorkspaceLocale(language: Language, content: @Composable () -> Unit) {
+    if (language == Language.SYSTEM) {
+        content()
+    } else {
+        val context = LocalContext.current
+        val configuration = LocalConfiguration.current
+        val localized = remember(context, configuration, language) {
+            context.createConfigurationContext(
+                Configuration(configuration).apply { setLocale(Locale.forLanguageTag(language.tag)) },
+            )
+        }
+        CompositionLocalProvider(
+            LocalContext provides localized,
+            LocalConfiguration provides localized.resources.configuration,
+            content = content,
+        )
+    }
+}
+
+private val LIGHT_COLORS = lightColorScheme(
+    primary = Color(0xFF6044D7),
+    onPrimary = Color.White,
+    primaryContainer = Color(0xFFEEE9FF),
+    onPrimaryContainer = Color(0xFF34237F),
+    secondary = Color(0xFF5F5B68),
+    background = Color(0xFFF2F2F0),
+    surface = Color.White,
+    surfaceContainer = Color(0xFFECECE9),
+    onSurface = Color(0xFF1A1A19),
+    onSurfaceVariant = Color(0xFF4D4D4C),
+    outlineVariant = Color(0xFFDADAD6),
+)
+private val DARK_COLORS = darkColorScheme(
+    primary = Color(0xFFC9BFFF),
+    primaryContainer = Color(0xFF392982),
+    surface = Color(0xFF252523),
+    background = Color(0xFF1C1C1A),
+)
+
+private val HEADING_FONT = FontFamily(Font(R.font.bricolage_grotesque, FontWeight.SemiBold))
+private val FIELD_OPS_TYPOGRAPHY = Typography().let { base ->
+    base.copy(
+        headlineSmall = base.headlineSmall.copy(fontFamily = HEADING_FONT, fontWeight = FontWeight.SemiBold),
+        titleLarge = base.titleLarge.copy(fontFamily = HEADING_FONT, fontWeight = FontWeight.SemiBold),
+        titleMedium = base.titleMedium.copy(fontFamily = HEADING_FONT, fontWeight = FontWeight.SemiBold),
+    )
 }

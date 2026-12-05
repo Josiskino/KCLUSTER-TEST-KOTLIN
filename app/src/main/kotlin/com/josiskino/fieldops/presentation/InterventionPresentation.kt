@@ -1,0 +1,162 @@
+package com.josiskino.fieldops.presentation
+
+import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.josiskino.fieldops.R
+import com.josiskino.fieldops.domain.Intervention
+import com.josiskino.fieldops.domain.InterventionStatus
+import com.josiskino.fieldops.domain.Priority
+import com.josiskino.fieldops.domain.SyncState
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
+
+@Composable
+internal fun SectionHeading(label: String) {
+    Text(
+        label,
+        modifier = Modifier.padding(top = 8.dp, bottom = 4.dp),
+        style = MaterialTheme.typography.headlineSmall,
+        fontWeight = FontWeight.SemiBold,
+    )
+}
+
+@StringRes
+internal fun InterventionStatus.label(): Int = when (this) {
+    InterventionStatus.SCHEDULED -> R.string.scheduled
+    InterventionStatus.IN_PROGRESS -> R.string.in_progress
+    InterventionStatus.COMPLETED -> R.string.completed
+    InterventionStatus.CANCELLED -> R.string.cancelled
+}
+
+@StringRes
+private fun SyncState.label(): Int = when (this) {
+    SyncState.SYNCED -> R.string.synced
+    SyncState.PENDING -> R.string.pending
+    SyncState.ERROR -> R.string.error
+}
+
+@StringRes
+private fun Priority.label(): Int = when (this) {
+    Priority.NORMAL -> R.string.normal
+    Priority.HIGH -> R.string.high
+    Priority.URGENT -> R.string.urgent
+}
+
+@Composable
+internal fun InterventionCard(intervention: Intervention, onClick: () -> Unit) {
+    val locale = LocalConfiguration.current.locales[0]
+    val time = DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT)
+        .withLocale(locale).withZone(ZoneId.systemDefault()).format(intervention.scheduledAt)
+    Card(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(
+                "$time · ${intervention.reference}",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.labelMedium,
+            )
+            Text(intervention.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text(intervention.address, style = MaterialTheme.typography.bodyMedium)
+            InterventionBadges(intervention)
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun InterventionBadges(intervention: Intervention) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        StatusPill(stringResource(intervention.status.label()))
+        if (intervention.syncState != SyncState.SYNCED) {
+            StatusPill(stringResource(intervention.syncState.label()), intervention.syncState == SyncState.ERROR)
+        }
+    }
+}
+
+@Composable
+private fun StatusPill(label: String, error: Boolean = false) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        shape = MaterialTheme.shapes.extraLarge,
+        color = if (error) colors.errorContainer else colors.primaryContainer,
+        contentColor = if (error) colors.onErrorContainer else colors.onPrimaryContainer,
+    ) {
+        Text(label, Modifier.padding(horizontal = 10.dp, vertical = 5.dp), style = MaterialTheme.typography.labelMedium)
+    }
+}
+
+@Composable
+internal fun InterventionDetails(
+    intervention: Intervention,
+    canEdit: Boolean,
+    onStart: () -> Unit,
+    onComplete: () -> Unit,
+) {
+    val locale = LocalConfiguration.current.locales[0]
+    val time = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM)
+        .withLocale(locale).withZone(ZoneId.systemDefault()).format(intervention.scheduledAt)
+    val feedback = LocalHapticFeedback.current
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(intervention.reference, style = MaterialTheme.typography.labelLarge)
+        SectionHeading(intervention.title)
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(time, style = MaterialTheme.typography.bodyMedium)
+            Text(stringResource(intervention.priority.label()), style = MaterialTheme.typography.bodyMedium)
+        }
+        InterventionBadges(intervention)
+        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(stringResource(R.string.site), style = MaterialTheme.typography.titleMedium)
+                Text(intervention.client)
+                Text(intervention.address)
+                Text(stringResource(R.string.instructions), style = MaterialTheme.typography.titleMedium)
+                Text(intervention.description)
+            }
+        }
+        val editable = canEdit && intervention.syncState != SyncState.ERROR
+        if (editable && intervention.status == InterventionStatus.SCHEDULED) {
+            Button(onClick = onStart, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.start)) }
+        }
+        if (editable && intervention.status == InterventionStatus.IN_PROGRESS) {
+            Button(
+                onClick = {
+                    onComplete()
+                    feedback.performHapticFeedback(HapticFeedbackType.Confirm)
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(stringResource(R.string.validate))
+            }
+        }
+    }
+}

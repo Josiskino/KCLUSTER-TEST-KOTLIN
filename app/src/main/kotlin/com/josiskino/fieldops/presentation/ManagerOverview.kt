@@ -1,0 +1,121 @@
+package com.josiskino.fieldops.presentation
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.josiskino.fieldops.R
+import com.josiskino.fieldops.domain.InterventionMetrics
+import com.josiskino.fieldops.domain.InterventionStatus
+import kotlin.math.roundToInt
+
+@Composable
+internal fun ManagerOverview(state: WorkspaceUiState) {
+    val metrics = state.metrics
+    LazyColumn(
+        modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        item { SectionHeading(stringResource(R.string.operations_overview)) }
+        item {
+            MetricCard {
+                Text(stringResource(R.string.completion), style = MaterialTheme.typography.titleMedium)
+                Box(contentAlignment = Alignment.Center, modifier = Modifier.size(110.dp)) {
+                    CircularProgressIndicator(progress = { metrics.completion }, modifier = Modifier.fillMaxSize())
+                    Text(
+                        stringResource(R.string.percent, (metrics.completion * 100).roundToInt()),
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+                Text(stringResource(R.string.completion_summary, metrics.completed, metrics.eligible))
+            }
+        }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                MetricTile(stringResource(R.string.pending_count), metrics.pending, Modifier.weight(1f))
+                MetricTile(stringResource(R.string.error_count), metrics.errors, Modifier.weight(1f))
+            }
+        }
+        item {
+            MetricCard {
+                Text(stringResource(R.string.status_breakdown), style = MaterialTheme.typography.titleMedium)
+                if (metrics.total > 0) {
+                    Row(Modifier.fillMaxWidth().height(8.dp)) {
+                        InterventionStatus.entries.forEach { status ->
+                            val share = metrics.share(status)
+                            if (share > 0) Box(Modifier.height(8.dp).weight(share).background(status.color()))
+                        }
+                    }
+                }
+                InterventionStatus.entries.forEach { status ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(stringResource(status.label()), color = status.color())
+                        Text(metrics.byStatus.getValue(status).toString())
+                    }
+                }
+            }
+        }
+        item { SectionHeading(stringResource(R.string.by_technician)) }
+        items(state.technicians, key = { it.id }) { technician ->
+            val individual = InterventionMetrics.from(state.interventions.filter { it.technicianId == technician.id })
+            MetricCard {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(technician.name, fontWeight = FontWeight.SemiBold)
+                    Text(stringResource(R.string.technician_summary, individual.completed, individual.eligible))
+                }
+                LinearProgressIndicator(progress = { individual.completion }, modifier = Modifier.fillMaxWidth())
+            }
+        }
+    }
+}
+
+@Composable
+private fun MetricTile(label: String, count: Int, modifier: Modifier) = MetricCard(modifier) {
+    Text(count.toString(), style = MaterialTheme.typography.headlineSmall)
+    Text(label, style = MaterialTheme.typography.bodyMedium)
+}
+
+@Composable
+private fun MetricCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+    ) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            content()
+        }
+    }
+}
+
+@Composable
+private fun InterventionStatus.color(): Color {
+    val colors = MaterialTheme.colorScheme
+    return when (this) {
+        InterventionStatus.SCHEDULED -> colors.secondary
+        InterventionStatus.IN_PROGRESS -> colors.primary
+        InterventionStatus.COMPLETED -> if (colors.surface == Color.White) Color(0xFF087658) else Color(0xFF7DDABA)
+        InterventionStatus.CANCELLED -> colors.error
+    }
+}
