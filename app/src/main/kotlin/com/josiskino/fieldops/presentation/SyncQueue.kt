@@ -12,6 +12,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -22,11 +23,13 @@ import androidx.compose.ui.unit.dp
 import com.josiskino.fieldops.R
 import com.josiskino.fieldops.domain.ConflictResolution
 import com.josiskino.fieldops.domain.SyncOperationType
+import com.josiskino.fieldops.domain.SyncProgress
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun SyncQueue(
     state: WorkspaceUiState,
+    progress: SyncProgress?,
     onSync: () -> Unit,
     onResolve: (String, ConflictResolution) -> Unit,
 ) {
@@ -36,8 +39,29 @@ internal fun SyncQueue(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         item { SectionHeading(stringResource(R.string.sync)) }
+        if (progress != null) {
+            item {
+                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            stringResource(R.string.sync_progress, progress.processed, progress.total),
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                        LinearProgressIndicator(
+                            progress = { progress.processed.toFloat() / progress.total },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Text(stringResource(
+                            R.string.sync_result, progress.report.sent, progress.report.retryable, progress.report.conflicts,
+                        ))
+                    }
+                }
+            }
+        }
         item {
-            Button(onClick = onSync, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.sync_now)) }
+            Button(onClick = onSync, enabled = progress == null, modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(R.string.sync_now))
+            }
         }
         if (state.outbox.isEmpty()) item { Text(stringResource(R.string.outbox_empty)) }
         items(state.outbox, key = { it.id }) { operation ->

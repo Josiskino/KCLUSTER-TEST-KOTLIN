@@ -15,6 +15,7 @@ import com.josiskino.fieldops.domain.OperationsRepository
 import com.josiskino.fieldops.domain.Priority
 import com.josiskino.fieldops.domain.SyncOperation
 import com.josiskino.fieldops.domain.SyncOperationType
+import com.josiskino.fieldops.domain.SyncProgress
 import com.josiskino.fieldops.domain.SyncReport
 import com.josiskino.fieldops.domain.SyncState
 import com.josiskino.fieldops.domain.Technician
@@ -97,12 +98,16 @@ internal class RoomOperationsRepository(
         if (changed) scheduleSync()
     }
 
-    override suspend fun synchronize(): SyncReport = syncLock.withLock {
+    override suspend fun synchronize(onProgress: suspend (SyncProgress) -> Unit): SyncReport = syncLock.withLock {
         seed()
         var sent = 0
         var retryable = 0
         var conflicts = 0
-        for (queued in dao.operations()) {
+        val operations = dao.operations()
+        val blocked = operations.filter { it.remoteRevision != null }.map { it.interventionId }.toSet()
+        val batch = operations.filterNot { it.interventionId in blocked }
+        onProgress(SyncProgress(batch.size, SyncReport(sent, retryable, conflicts)))
+        for (queued in batch) {
             val operation = dao.firstOperationFor(queued.interventionId) ?: continue
             if (operation.id != queued.id || operation.remoteRevision != null) continue
             when (val result = gateway.send(operation)) {
@@ -122,6 +127,7 @@ internal class RoomOperationsRepository(
                     retryable++
                 }
             }
+            onProgress(SyncProgress(batch.size, SyncReport(sent, retryable, conflicts)))
         }
         if (!refresh()) retryable++
         SyncReport(sent, retryable, conflicts)

@@ -69,7 +69,9 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+        val syncProgress = GlobalContext.get().get<SyncScheduler>().progress
         setContent {
+            val progress by syncProgress.collectAsStateWithLifecycle(null)
             val state by model.state.collectAsStateWithLifecycle()
             val online by model.online.collectAsStateWithLifecycle()
             val error by model.error.collectAsStateWithLifecycle()
@@ -78,7 +80,7 @@ class MainActivity : ComponentActivity() {
                     colorScheme = if (isSystemInDarkTheme()) DARK_COLORS else LIGHT_COLORS,
                     typography = FIELD_OPS_TYPOGRAPHY,
                 ) {
-                    FieldOpsScreen(state, online, error, model)
+                    FieldOpsScreen(state, online, error, progress, model)
                 }
             }
         }

@@ -11,6 +11,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import com.josiskino.fieldops.MainActivity
 import com.josiskino.fieldops.R
+import com.josiskino.fieldops.domain.SyncProgress
 
 internal class FieldOpsNotifications(private val context: Context) {
     private val manager = requireNotNull(context.getSystemService(NotificationManager::class.java))
@@ -28,11 +29,12 @@ internal class FieldOpsNotifications(private val context: Context) {
         )
     }
 
-    fun syncStarted(total: Int) = post(
+    fun syncProgress(progress: SyncProgress) = post(
         SYNC_ID,
         notification(SYNC_CHANNEL, context.getString(R.string.sync), context.getString(R.string.sync_start))
             .setOngoing(true)
-            .setProgress(total, 0, false),
+            .setOnlyAlertOnce(true)
+            .setProgress(progress.total, progress.processed, false),
     )
 
     fun syncFinished(sent: Int, retryable: Int, conflicts: Int) = post(

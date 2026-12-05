@@ -40,10 +40,17 @@ import androidx.compose.ui.unit.sp
 import com.josiskino.fieldops.R
 import com.josiskino.fieldops.headingFont
 import com.josiskino.fieldops.domain.Role
+import com.josiskino.fieldops.domain.SyncProgress
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun FieldOpsScreen(state: WorkspaceUiState, online: Boolean, error: Boolean, model: FieldOpsViewModel) {
+fun FieldOpsScreen(
+    state: WorkspaceUiState,
+    online: Boolean,
+    error: Boolean,
+    syncProgress: SyncProgress?,
+    model: FieldOpsViewModel,
+) {
     var pane by rememberSaveable { mutableStateOf(WorkspacePane.OPERATIONS) }
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
     var mapSelectionId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -129,7 +136,7 @@ fun FieldOpsScreen(state: WorkspaceUiState, online: Boolean, error: Boolean, mod
                                     TechnicianInterventions(state.visibleInterventions, { selectedId = it }, { model.start(it) })
                                 }
                                 WorkspacePane.MAP -> InterventionsMap(state.visibleInterventions, online) { mapSelectionId = it }
-                                WorkspacePane.SYNC -> SyncQueue(state, model::sync, model::resolve)
+                                WorkspacePane.SYNC -> SyncQueue(state, syncProgress, model::sync, model::resolve)
                             }
                         }
                     }

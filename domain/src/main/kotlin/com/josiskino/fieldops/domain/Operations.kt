@@ -59,6 +59,10 @@ data class SyncOperation(
 
 data class SyncReport(val sent: Int, val retryable: Int, val conflicts: Int)
 
+data class SyncProgress(val total: Int, val report: SyncReport) {
+    val processed: Int get() = report.sent + report.retryable + report.conflicts
+}
+
 interface OperationsRepository {
     val interventions: Flow<List<Intervention>>
     val technicians: Flow<List<Technician>>
@@ -67,7 +71,7 @@ interface OperationsRepository {
     suspend fun start(id: String)
     suspend fun complete(id: String)
     suspend fun refresh(): Boolean
-    suspend fun synchronize(): SyncReport
+    suspend fun synchronize(onProgress: suspend (SyncProgress) -> Unit = {}): SyncReport
     suspend fun resolveConflict(operationId: String, resolution: ConflictResolution)
 }
 
