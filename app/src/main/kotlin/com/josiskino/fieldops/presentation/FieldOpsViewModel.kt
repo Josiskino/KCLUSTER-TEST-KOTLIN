@@ -24,6 +24,7 @@ import kotlinx.coroutines.launch
 
 data class WorkspaceUiState(
     val role: Role = Role.TECHNICIAN,
+    val technicianId: String = "tech-1",
     val language: Language = Language.SYSTEM,
     val interventions: List<Intervention> = emptyList(),
     val technicians: List<Technician> = emptyList(),
@@ -32,11 +33,8 @@ data class WorkspaceUiState(
     val loading: Boolean = true,
 ) {
     val visibleInterventions: List<Intervention>
-        get() = if (role == Role.MANAGER) interventions else interventions.filter { it.technicianId == DEMO_TECHNICIAN }
+        get() = if (role == Role.MANAGER) interventions else interventions.filter { it.technicianId == technicianId }
 
-    private companion object {
-        const val DEMO_TECHNICIAN = "tech-1"
-    }
 }
 
 class FieldOpsViewModel(
@@ -47,13 +45,19 @@ class FieldOpsViewModel(
 ) : ViewModel() {
     private val mutableError = MutableStateFlow(false)
     val error = mutableError.asStateFlow()
+    private val workspace = combine(preferences.role, preferences.language, preferences.technicianId, ::Triple)
     val state = combine(
-        preferences.role, preferences.language, operations.interventions, operations.technicians, operations.outbox,
-    ) { role, language, interventions, technicians, outbox ->
-        WorkspaceUiState(role, language, interventions, technicians, outbox, InterventionMetrics.from(interventions), false)
+        workspace, operations.interventions, operations.technicians, operations.outbox,
+    ) { (role, language, technicianId), interventions, technicians, outbox ->
+        WorkspaceUiState(
+            role = role, technicianId = technicianId, language = language, interventions = interventions,
+            technicians = technicians, outbox = outbox, metrics = InterventionMetrics.from(interventions), loading = false,
+        )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), WorkspaceUiState())
 
     fun selectRole(role: Role) = submit { preferences.setRole(role) }
+    fun selectTechnician(technicianId: String) = submit { preferences.setTechnicianId(technicianId) }
+    fun reassign(id: String, technicianId: String) = submit { operations.reassign(id, technicianId) }
     fun selectLanguage(language: Language) = submit { preferences.setLanguage(language) }
     fun observeChecklist(interventionId: String) = operations.observeChecklist(interventionId)
     fun setChecklistItem(interventionId: String, itemId: String, checked: Boolean) =

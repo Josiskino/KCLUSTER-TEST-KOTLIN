@@ -7,6 +7,7 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,6 +16,8 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
@@ -35,11 +38,15 @@ import com.google.firebase.FirebaseApp
 import com.google.firebase.messaging.FirebaseMessaging
 import com.josiskino.fieldops.R
 import com.josiskino.fieldops.domain.Language
+import com.josiskino.fieldops.domain.Technician
 
 @Composable
 internal fun WorkspaceSettings(
     language: Language,
     selectLanguage: (Language) -> Unit,
+    technician: Technician?,
+    technicians: List<Technician>,
+    selectTechnician: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -48,6 +55,7 @@ internal fun WorkspaceSettings(
     var token by remember { mutableStateOf<String?>(null) }
     var loadingToken by remember { mutableStateOf(false) }
     var tokenError by remember { mutableStateOf(false) }
+    var showTechnicians by remember { mutableStateOf(false) }
     var copied by remember { mutableStateOf(false) }
 
     AlertDialog(
@@ -67,6 +75,23 @@ internal fun WorkspaceSettings(
                     ) {
                         RadioButton(selected = language == option, onClick = null)
                         Text(stringResource(option.label()))
+                    }
+                }
+                if (technician != null) {
+                    Text(stringResource(R.string.demo_technician), style = MaterialTheme.typography.titleMedium)
+                    Box {
+                        OutlinedButton(onClick = { showTechnicians = true }) { Text(technician.name) }
+                        DropdownMenu(showTechnicians, onDismissRequest = { showTechnicians = false }) {
+                            technicians.forEach { option ->
+                                DropdownMenuItem(
+                                    text = { Text(option.name) },
+                                    onClick = {
+                                        selectTechnician(option.id)
+                                        showTechnicians = false
+                                    },
+                                )
+                            }
+                        }
                     }
                 }
                 if (Build.VERSION.SDK_INT >= 33) {

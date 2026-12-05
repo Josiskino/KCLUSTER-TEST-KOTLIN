@@ -66,6 +66,8 @@ internal class RoomOperationsRepository(
                 Instant.ofEpochMilli(row.createdAt), row.attempts, row.lastError,
                 InterventionStatus.valueOf(JSONObject(row.payload).getString("status")),
                 row.remoteStatus?.let(InterventionStatus::valueOf),
+                row.remoteTechnicianId,
+                row.canRetryConflict(),
             )
         }
     }
@@ -143,6 +145,24 @@ internal class RoomOperationsRepository(
         }
     }
 
+    override suspend fun reassign(id: String, technicianId: String) {
+        database.withTransaction {
+            val row = requireNotNull(dao.intervention(id))
+            check(row.status == InterventionStatus.SCHEDULED.name && row.syncState == SyncState.SYNCED.name)
+            check(technicianId != row.technicianId && dao.hasTechnician(technicianId))
+            val now = clock.millis()
+            val payload = JSONObject()
+                .put("id", id)
+                .put("status", row.status)
+                .put("updatedAt", now)
+                .put("technicianId", technicianId)
+                .put("previousTechnicianId", row.technicianId)
+            dao.updateIntervention(row.copy(technicianId = technicianId, syncState = SyncState.PENDING.name, updatedAt = now))
+            enqueue(row, SyncOperationType.REASSIGN, payload, now)
+        }
+        scheduleSync()
+    }
+
     private suspend fun requireEditable(id: String) {
         val row = requireNotNull(dao.intervention(id))
         check(row.status == InterventionStatus.IN_PROGRESS.name && row.syncState != SyncState.ERROR.name)
@@ -160,6 +180,7 @@ internal class RoomOperationsRepository(
         val allowed = when (type) {
             SyncOperationType.START -> current == InterventionStatus.SCHEDULED
             SyncOperationType.COMPLETE -> current == InterventionStatus.IN_PROGRESS
+            SyncOperationType.REASSIGN -> false
         }
         if (!allowed || row.syncState == SyncState.ERROR.name) return@withTransaction false
         val checklist = if (type == SyncOperationType.COMPLETE) dao.checklist(id) else emptyList()
@@ -169,6 +190,7 @@ internal class RoomOperationsRepository(
             .put("id", id)
             .put("status", target.name)
             .put("updatedAt", now)
+            .put("previousTechnicianId", row.technicianId)
         if (checklist.isNotEmpty()) {
             payload.put("checklist", JSONArray(checklist.map {
                 JSONObject().put("id", it.id).put("checked", it.checked)
@@ -197,10 +219,15 @@ internal class RoomOperationsRepository(
             photoUri = evidence?.beforePhotoId ?: evidence?.afterPhotoId ?: row.photoUri,
             signaturePath = evidence?.signatureId ?: row.signaturePath,
         ))
+        enqueue(row, type, payload, now)
+        true
+    }
+
+    private suspend fun enqueue(row: InterventionRow, type: SyncOperationType, payload: JSONObject, now: Long) {
         dao.putOperation(
             OutboxRow(
                 id = UUID.randomUUID().toString(),
-                interventionId = id,
+                interventionId = row.id,
                 type = type.name,
                 payload = payload.toString(),
                 baseRevision = row.serverRevision,
@@ -208,7 +235,6 @@ internal class RoomOperationsRepository(
                 createdAt = now,
             ),
         )
-        true
     }
 
     override suspend fun synchronize(onProgress: suspend (SyncProgress) -> Unit): SyncReport = syncLock.withLock {
@@ -284,12 +310,19 @@ internal class RoomOperationsRepository(
             when (resolution) {
                 ConflictResolution.KEEP_REMOTE -> {
                     dao.updateIntervention(
-                        local.copy(status = remoteStatus, syncState = SyncState.SYNCED.name, serverRevision = revision),
+                        local.copy(
+                            status = remoteStatus,
+                            technicianId = operation.remoteTechnicianId ?: local.technicianId,
+                            updatedAt = operation.remoteUpdatedAt ?: local.updatedAt,
+                            syncState = SyncState.SYNCED.name,
+                            serverRevision = revision,
+                        ),
                     )
                     dao.deleteOperationsFor(operation.interventionId)
                     false
                 }
                 ConflictResolution.RETRY_LOCAL -> {
+                    check(operation.canRetryConflict())
                     dao.updateIntervention(local.copy(syncState = SyncState.PENDING.name, serverRevision = revision))
                     dao.deleteOperation(operationId)
                     dao.putOperation(
@@ -300,6 +333,8 @@ internal class RoomOperationsRepository(
                             lastError = null,
                             remoteStatus = null,
                             remoteRevision = null,
+                            remoteTechnicianId = null,
+                            remoteUpdatedAt = null,
                         ),
                     )
                     true
@@ -336,13 +371,26 @@ internal class RoomOperationsRepository(
                 lastError = "conflict",
                 remoteStatus = remote.status,
                 remoteRevision = remote.revision,
+                remoteTechnicianId = remote.technicianId,
+                remoteUpdatedAt = remote.updatedAt,
             ),
         )
     }
 }
 
+private fun OutboxRow.canRetryConflict(): Boolean {
+    val status = remoteStatus ?: return false
+    val owner = JSONObject(payload).optString("previousTechnicianId")
+    if (remoteTechnicianId != null && owner.isNotEmpty() && remoteTechnicianId != owner) return false
+    return when (SyncOperationType.valueOf(type)) {
+        SyncOperationType.START, SyncOperationType.REASSIGN -> status == InterventionStatus.SCHEDULED.name
+        SyncOperationType.COMPLETE -> status == InterventionStatus.IN_PROGRESS.name
+    }
+}
+
 private fun InterventionRow.withRemote(remote: ServerStatus) = copy(
     status = remote.status,
+    technicianId = remote.technicianId ?: technicianId,
     updatedAt = remote.updatedAt,
     syncState = SyncState.SYNCED.name,
     serverRevision = remote.revision,

@@ -99,4 +99,9 @@
     <string name="last_reported_activity">Dernière activité reçue : %1$s</string>
     <string name="technicians">Techniciens</string>
     <string name="zone_summary">%1$d interventions · Réalisation : %2$d %%</string>
+    <string name="demo_technician">Technicien de démonstration</string>
+    <string name="reassign_to">Réaffecter à</string>
+    <string name="open_assignments">Interventions ouvertes : %1$d</string>
+    <string name="confirm_reassignment">Réaffecter l’intervention</string>
+    <string name="server_assigned_technician">Affectation serveur : %1$s</string>
 </resources>

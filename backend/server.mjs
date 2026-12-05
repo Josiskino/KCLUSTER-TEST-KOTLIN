@@ -3,6 +3,8 @@ import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { createEvidenceStore, validClosure } from './evidence.mjs';
 
+const technicianId = /^tech-[1-6]$/;
+const operationTypes = new Set(['START', 'COMPLETE', 'REASSIGN']);
 const statuses = new Set(['SCHEDULED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED']);
 
 export function createDemoServer({ stateFile } = {}) {
@@ -58,13 +60,33 @@ export function createDemoServer({ stateFile } = {}) {
       }
       const receipt = data.receipts[operation.operationId];
       if (receipt) return json(200, receipt);
-      const current = data.interventions[operation.id] ?? {
+      const initialTechnician = 'tech-' + Math.ceil(Number(operation.id.slice(4)) / 4);
+      const existing = data.interventions[operation.id];
+      const current = existing ?? {
         id: operation.id,
         status: operation.previousStatus,
         revision: 0,
         updatedAt: 0,
+        technicianId: initialTechnician,
       };
-      if (current.revision !== operation.baseRevision) return json(409, current);
+      const currentTechnician = current.technicianId ?? initialTechnician;
+      const snapshot = current.technicianId ? current : { ...current, technicianId: currentTechnician };
+      if (current.revision !== operation.baseRevision) return json(409, snapshot);
+      if (operation.type !== undefined && !operationTypes.has(operation.type)) {
+        return json(400, { error: 'invalid_operation_type' });
+      }
+      if (operation.previousTechnicianId && currentTechnician !== operation.previousTechnicianId) {
+        return json(409, snapshot);
+      }
+      const reassign = operation.type === 'REASSIGN';
+      if (
+        (operation.type === 'START' && (current.status !== 'SCHEDULED' || operation.status !== 'IN_PROGRESS')) ||
+        (operation.type === 'COMPLETE' && (current.status !== 'IN_PROGRESS' || operation.status !== 'COMPLETED')) ||
+        (reassign && (current.status !== 'SCHEDULED' || operation.status !== 'SCHEDULED'))
+      ) return json(409, snapshot);
+      if (reassign && (!technicianId.test(operation.technicianId) || currentTechnician === operation.technicianId)) {
+        return json(400, { error: 'invalid_assignment' });
+      }
 
       if (!validClosure(operation, evidence)) return json(422, { error: 'invalid_closure' });
 
@@ -73,6 +95,7 @@ export function createDemoServer({ stateFile } = {}) {
         status: operation.status,
         revision: current.revision + 1,
         updatedAt: Date.now(),
+        technicianId: reassign ? operation.technicianId : currentTechnician,
         ...(operation.evidence === undefined ? {} : { evidence: operation.evidence, checklist: operation.checklist }),
       };
       const next = {

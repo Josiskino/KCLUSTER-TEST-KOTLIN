@@ -76,6 +76,8 @@ internal data class OutboxRow(
     val lastError: String? = null,
     val remoteStatus: String? = null,
     val remoteRevision: Long? = null,
+    val remoteTechnicianId: String? = null,
+    val remoteUpdatedAt: Long? = null,
 )
 
 @Dao
@@ -106,6 +108,9 @@ internal interface OperationsDao {
 
     @Query("SELECT * FROM outbox ORDER BY createdAt, id")
     fun observeOutbox(): Flow<List<OutboxRow>>
+
+    @Query("SELECT EXISTS(SELECT 1 FROM technicians WHERE id = :id)")
+    suspend fun hasTechnician(id: String): Boolean
 
     @Query("SELECT * FROM interventions WHERE id = :id")
     suspend fun intervention(id: String): InterventionRow?
@@ -149,7 +154,7 @@ internal interface OperationsDao {
 
 @Database(
     entities = [InterventionRow::class, TechnicianRow::class, ChecklistRow::class, EvidenceRow::class, OutboxRow::class],
-    version = 3,
+    version = 4,
     exportSchema = true,
 )
 internal abstract class FieldOpsDatabase : RoomDatabase() {

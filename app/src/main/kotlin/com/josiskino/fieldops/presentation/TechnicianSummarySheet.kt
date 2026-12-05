@@ -8,6 +8,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -17,6 +18,8 @@ import androidx.compose.ui.unit.dp
 import com.josiskino.fieldops.R
 import com.josiskino.fieldops.domain.Intervention
 import com.josiskino.fieldops.domain.InterventionMetrics
+import com.josiskino.fieldops.domain.InterventionStatus
+import com.josiskino.fieldops.domain.SyncState
 import com.josiskino.fieldops.domain.Technician
 import com.josiskino.fieldops.domain.isOverdue
 import java.time.Instant
@@ -32,6 +35,7 @@ internal fun TechnicianSummarySheet(
     now: Instant,
     onDismiss: () -> Unit,
     onOpen: (String) -> Unit,
+    onReassign: (String) -> Unit,
 ) {
     val metrics = InterventionMetrics.from(interventions)
     val activity = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT)
@@ -52,6 +56,9 @@ internal fun TechnicianSummarySheet(
             items(interventions.sortedByDescending { it.isOverdue(now) }, key = Intervention::id) { job ->
                 if (job.isOverdue(now)) Text(stringResource(R.string.overdue), color = MaterialTheme.colorScheme.error)
                 InterventionCard(job) { onOpen(job.id) }
+                if (job.status == InterventionStatus.SCHEDULED && job.syncState == SyncState.SYNCED) {
+                    TextButton(onClick = { onReassign(job.id) }) { Text(stringResource(R.string.reassign_to)) }
+                }
             }
         }
     }

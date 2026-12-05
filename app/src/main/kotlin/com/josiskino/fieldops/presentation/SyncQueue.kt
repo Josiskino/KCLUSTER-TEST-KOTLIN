@@ -68,7 +68,11 @@ internal fun SyncQueue(
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     val change = stringResource(
-                        if (operation.type == SyncOperationType.START) R.string.change_start else R.string.change_complete,
+                        when (operation.type) {
+                            SyncOperationType.START -> R.string.change_start
+                            SyncOperationType.COMPLETE -> R.string.change_complete
+                            SyncOperationType.REASSIGN -> R.string.confirm_reassignment
+                        },
                     )
                     Text(
                         "${interventions[operation.interventionId]?.reference ?: operation.interventionId} · $change",
@@ -81,9 +85,15 @@ internal fun SyncQueue(
                         operation.remoteStatus?.let { remote ->
                             Text(stringResource(R.string.server_version, stringResource(remote.label())))
                         }
+                        operation.remoteTechnicianId?.let { id ->
+                            val name = state.technicians.firstOrNull { it.id == id }?.name ?: id
+                            Text(stringResource(R.string.server_assigned_technician, name))
+                        }
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(onClick = { onResolve(operation.id, ConflictResolution.RETRY_LOCAL) }) {
-                                Text(stringResource(R.string.retry_local))
+                            if (operation.canRetryConflict) {
+                                OutlinedButton(onClick = { onResolve(operation.id, ConflictResolution.RETRY_LOCAL) }) {
+                                    Text(stringResource(R.string.retry_local))
+                                }
                             }
                             OutlinedButton(onClick = { onResolve(operation.id, ConflictResolution.KEEP_REMOTE) }) {
                                 Text(stringResource(R.string.keep_remote))

@@ -58,10 +58,11 @@ fun FieldOpsScreen(
 ) {
     var pane by rememberSaveable { mutableStateOf(WorkspacePane.OPERATIONS) }
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
+    var reassignmentId by rememberSaveable { mutableStateOf<String?>(null) }
     var technicianId by rememberSaveable { mutableStateOf<String?>(null) }
     var mapSelectionId by rememberSaveable { mutableStateOf<String?>(null) }
     var showSettings by rememberSaveable { mutableStateOf(false) }
-    val selection = state.interventions.firstOrNull { it.id == selectedId }
+    val selection = state.visibleInterventions.firstOrNull { it.id == selectedId }
     val now by produceState(Instant.now()) {
         while (true) {
             delay(30_000)
@@ -183,6 +184,10 @@ fun FieldOpsScreen(
                 technicianId = null
                 selectedId = it
             },
+            onReassign = {
+                technicianId = null
+                reassignmentId = it
+            },
         )
     }
 
@@ -200,7 +205,27 @@ fun FieldOpsScreen(
         )
     }
 
+    val reassignment = state.interventions.firstOrNull { it.id == reassignmentId }
+    if (reassignment != null && state.role == Role.MANAGER) {
+        ReassignmentSheet(
+            reassignment,
+            state,
+            onDismiss = { reassignmentId = null },
+            onAssign = { newTechnician ->
+                model.reassign(reassignment.id, newTechnician)
+                reassignmentId = null
+            },
+        )
+    }
+
     if (showSettings) {
-        WorkspaceSettings(state.language, model::selectLanguage, onDismiss = { showSettings = false })
+        WorkspaceSettings(
+            state.language,
+            model::selectLanguage,
+            state.technicians.firstOrNull { it.id == state.technicianId },
+            state.technicians,
+            model::selectTechnician,
+            onDismiss = { showSettings = false },
+        )
     }
 }

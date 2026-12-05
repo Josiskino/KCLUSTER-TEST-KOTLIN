@@ -8,7 +8,7 @@ enum class Language(val tag: String) { SYSTEM(""), ENGLISH("en"), FRENCH("fr") }
 enum class Priority { NORMAL, HIGH, URGENT }
 enum class InterventionStatus { SCHEDULED, IN_PROGRESS, COMPLETED, CANCELLED }
 enum class SyncState { SYNCED, PENDING, ERROR }
-enum class SyncOperationType { START, COMPLETE }
+enum class SyncOperationType { START, COMPLETE, REASSIGN }
 enum class ConflictResolution { RETRY_LOCAL, KEEP_REMOTE }
 
 data class Intervention(
@@ -55,6 +55,8 @@ data class SyncOperation(
     val lastError: String?,
     val localStatus: InterventionStatus,
     val remoteStatus: InterventionStatus?,
+    val remoteTechnicianId: String? = null,
+    val canRetryConflict: Boolean = false,
 )
 
 data class SyncReport(val sent: Int, val retryable: Int, val conflicts: Int, val rejected: Int = 0)
@@ -76,6 +78,7 @@ interface OperationsRepository {
     suspend fun saveObservations(interventionId: String, observations: String)
     suspend fun loadEvidenceFile(id: String): ByteArray?
     suspend fun complete(id: String, signature: ClientSignature)
+    suspend fun reassign(id: String, technicianId: String)
     suspend fun refresh(): Boolean
     suspend fun synchronize(onProgress: suspend (SyncProgress) -> Unit = {}): SyncReport
     suspend fun resolveConflict(operationId: String, resolution: ConflictResolution)
@@ -84,7 +87,9 @@ interface OperationsRepository {
 interface WorkspacePreferences {
     val role: Flow<Role>
     val language: Flow<Language>
+    val technicianId: Flow<String>
 
     suspend fun setRole(role: Role)
     suspend fun setLanguage(language: Language)
+    suspend fun setTechnicianId(id: String)
 }

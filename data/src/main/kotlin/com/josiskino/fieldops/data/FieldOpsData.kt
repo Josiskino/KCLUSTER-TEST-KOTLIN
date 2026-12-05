@@ -22,7 +22,7 @@ class FieldOpsData(
         context.applicationContext,
         FieldOpsDatabase::class.java,
         "fieldops.db",
-    ).addMigrations(OUTBOX_MIGRATION, EVIDENCE_MIGRATION).build()
+    ).addMigrations(OUTBOX_MIGRATION, EVIDENCE_MIGRATION, ASSIGNMENT_MIGRATION).build()
 
     private val files = EvidenceFiles(context.filesDir.resolve("intervention-evidence"))
 
@@ -58,5 +58,12 @@ private val EVIDENCE_MIGRATION = object : Migration(2, 3) {
             )
             """.trimIndent(),
         )
+    }
+}
+
+private val ASSIGNMENT_MIGRATION = object : Migration(3, 4) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE outbox ADD COLUMN remoteTechnicianId TEXT")
+        db.execSQL("ALTER TABLE outbox ADD COLUMN remoteUpdatedAt INTEGER")
     }
 }

@@ -28,6 +28,8 @@ internal class DataStoreWorkspacePreferences(context: Context) : WorkspacePrefer
         Language.entries.firstOrNull { it.tag == values[LANGUAGE] } ?: Language.SYSTEM
     }
 
+    override val technicianId = values.map { it[TECHNICIAN] ?: "tech-1" }
+
     override suspend fun setRole(role: Role) {
         store.edit { it[ROLE] = role.name }
     }
@@ -36,7 +38,12 @@ internal class DataStoreWorkspacePreferences(context: Context) : WorkspacePrefer
         store.edit { it[LANGUAGE] = language.tag }
     }
 
+    override suspend fun setTechnicianId(id: String) {
+        store.edit { it[TECHNICIAN] = id }
+    }
+
     private companion object {
+        val TECHNICIAN = stringPreferencesKey("technician_id")
         val ROLE = stringPreferencesKey("role")
         val LANGUAGE = stringPreferencesKey("language")
     }

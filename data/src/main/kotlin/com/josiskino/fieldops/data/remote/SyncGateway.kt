@@ -11,7 +11,13 @@ import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 
-internal data class ServerStatus(val id: String, val status: String, val revision: Long, val updatedAt: Long)
+internal data class ServerStatus(
+    val id: String,
+    val status: String,
+    val revision: Long,
+    val updatedAt: Long,
+    val technicianId: String? = null,
+)
 
 internal sealed interface SendOutcome {
     data class Accepted(val status: ServerStatus) : SendOutcome
@@ -32,6 +38,7 @@ internal object LocalDemoGateway : SyncGateway {
             JSONObject(operation.payload).getString("status"),
             operation.baseRevision + 1,
             operation.createdAt,
+            JSONObject(operation.payload).optString("technicianId").takeIf { it.isNotEmpty() },
         ),
     )
 
@@ -54,6 +61,7 @@ internal class HttpSyncGateway(private val endpoint: String, private val files: 
                 }
             }
             val body = payload
+                .put("type", operation.type)
                 .put("operationId", operation.id)
                 .put("baseRevision", operation.baseRevision)
                 .put("previousStatus", operation.previousStatus)
@@ -111,5 +119,6 @@ internal class HttpSyncGateway(private val endpoint: String, private val files: 
         getString("status"),
         getLong("revision"),
         getLong("updatedAt"),
+        optString("technicianId").takeIf { it.isNotEmpty() },
     )
 }

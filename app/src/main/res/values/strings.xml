@@ -99,4 +99,9 @@
     <string name="last_reported_activity">Last reported activity: %1$s</string>
     <string name="technicians">Technicians</string>
     <string name="zone_summary">%1$d interventions · Completion: %2$d%%</string>
+    <string name="demo_technician">Demo technician</string>
+    <string name="reassign_to">Reassign to</string>
+    <string name="open_assignments">Open jobs: %1$d</string>
+    <string name="confirm_reassignment">Reassign intervention</string>
+    <string name="server_assigned_technician">Server assignment: %1$s</string>
 </resources>
