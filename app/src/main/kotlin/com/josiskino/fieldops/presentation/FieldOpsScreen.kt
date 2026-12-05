@@ -9,8 +9,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Info
@@ -52,8 +50,10 @@ import com.josiskino.fieldops.domain.Role
 fun FieldOpsScreen(state: WorkspaceUiState, online: Boolean, error: Boolean, model: FieldOpsViewModel) {
     var pane by rememberSaveable { mutableStateOf(WorkspacePane.OPERATIONS) }
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
+    var mapSelectionId by rememberSaveable { mutableStateOf<String?>(null) }
     var showSettings by rememberSaveable { mutableStateOf(false) }
     val selection = state.interventions.firstOrNull { it.id == selectedId }
+    val mapSelection = state.visibleInterventions.firstOrNull { it.id == mapSelectionId }
     val snackbar = remember { SnackbarHostState() }
     val failure = stringResource(R.string.action_failed)
 
@@ -130,15 +130,29 @@ fun FieldOpsScreen(state: WorkspaceUiState, online: Boolean, error: Boolean, mod
                             WorkspacePane.OPERATIONS -> if (state.role == Role.MANAGER) {
                                 ManagerOverview(state)
                             } else {
-                                TechnicianInterventions(state) { selectedId = it }
+                                TechnicianInterventions(state.visibleInterventions, { selectedId = it }, { model.start(it) })
                             }
-                            WorkspacePane.MAP -> InterventionsMap(state.visibleInterventions, online) { selectedId = it }
+                            WorkspacePane.MAP -> InterventionsMap(state.visibleInterventions, online) { mapSelectionId = it }
                             WorkspacePane.SYNC -> SyncQueue(state, model::sync, model::resolve)
                         }
                     }
                 }
             }
         }
+    }
+
+    if (mapSelection != null && pane == WorkspacePane.MAP && selection == null) {
+        MapInterventionSheet(
+            mapSelection,
+            online,
+            canStart = state.role == Role.TECHNICIAN,
+            onDismiss = { mapSelectionId = null },
+            onOpen = {
+                selectedId = mapSelection.id
+                mapSelectionId = null
+            },
+            onStart = { model.start(mapSelection.id) },
+        )
     }
 
     if (showSettings) {
@@ -160,21 +174,6 @@ private fun OfflineBanner() {
         ) {
             Icon(Icons.Default.Info, null)
             Text(stringResource(R.string.offline), style = MaterialTheme.typography.bodySmall)
-        }
-    }
-}
-
-@Composable
-private fun TechnicianInterventions(state: WorkspaceUiState, onSelect: (String) -> Unit) {
-    val interventions = state.visibleInterventions
-    LazyColumn(
-        modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        item { SectionHeading(stringResource(R.string.interventions)) }
-        if (interventions.isEmpty()) item { Text(stringResource(R.string.empty_interventions)) }
-        items(interventions, key = { it.id }) { intervention ->
-            InterventionCard(intervention) { onSelect(intervention.id) }
         }
     }
 }

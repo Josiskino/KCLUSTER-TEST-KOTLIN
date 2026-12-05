@@ -65,4 +65,12 @@
     <string name="douala">Douala</string>
     <string name="local_version">Ma version : %1$s</string>
     <string name="server_version">Version du serveur : %1$s</string>
+    <string name="my_interventions">Mes interventions</string>
+    <string name="filter_all">Toutes</string>
+    <string name="filter_scheduled">Planifiées</string>
+    <string name="filter_count">%1$s · %2$d</string>
+    <string name="search_interventions">Client, référence, quartier</string>
+    <string name="open_google_directions">Itinéraire</string>
+    <string name="view_intervention">Voir la fiche</string>
+    <string name="directions_unavailable">Itinéraire indisponible</string>
 </resources>
