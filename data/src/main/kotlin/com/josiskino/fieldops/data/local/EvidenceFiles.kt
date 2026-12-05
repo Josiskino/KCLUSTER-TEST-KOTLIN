@@ -34,6 +34,17 @@ internal class EvidenceFiles(private val directory: File) {
         directory.resolve(name).delete()
     }
 
+    /** Deletes files older than [cutoffMillis] that are not in [referenced], including stale staging files. */
+    suspend fun deleteUnreferenced(referenced: Set<String>, cutoffMillis: Long): Int = withContext(Dispatchers.IO) {
+        directory.listFiles().orEmpty().count { file ->
+            file.isFile && file.name !in referenced && file.lastModified() < cutoffMillis && file.delete()
+        }
+    }
+
+    suspend fun deleteQuietly(name: String) {
+        if (isEvidenceId(name)) delete(name)
+    }
+
     private companion object {
         const val MAX_BYTES = 8 * 1024 * 1024
         fun isEvidenceId(name: String) = name.matches(Regex("[a-f0-9-]{36}\\.(jpg|png)"))

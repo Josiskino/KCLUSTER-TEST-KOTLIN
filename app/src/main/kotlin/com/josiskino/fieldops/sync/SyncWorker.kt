@@ -7,6 +7,7 @@ import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import com.josiskino.fieldops.domain.OperationsRepository
 import com.josiskino.fieldops.widget.FieldOpsWidget
+import java.io.IOException
 import org.koin.core.context.GlobalContext
 
 class SyncWorker(context: Context, parameters: WorkerParameters) : CoroutineWorker(context, parameters) {
@@ -28,6 +29,11 @@ class SyncWorker(context: Context, parameters: WorkerParameters) : CoroutineWork
             }
         }
         if (hasOperations) notifications.syncFinished(report)
+        try {
+            repository.purgeEvidence()
+        } catch (_: IOException) {
+            // Retention cleanup runs again after the next synchronization.
+        }
         FieldOpsWidget().updateAll(applicationContext)
         return if (report.retryable > 0) Result.retry() else Result.success()
     }

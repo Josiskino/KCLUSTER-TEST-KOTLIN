@@ -94,6 +94,8 @@
     <string name="continue_signature">Passer à la signature</string>
     <string name="closure_requirements">Terminez la liste de contrôle et prenez au moins une photo pour signer.</string>
     <string name="sync_rejected">Le serveur a refusé cette modification. Les preuves locales sont conservées.</string>
+    <string name="retry_send">Renvoyer</string>
+    <string name="discard_local">Abandonner la modification locale</string>
     <string name="overdue">En retard</string>
     <string name="overdue_count">Interventions en retard : %1$d</string>
     <string name="last_reported_activity">Dernière activité reçue : %1$s</string>

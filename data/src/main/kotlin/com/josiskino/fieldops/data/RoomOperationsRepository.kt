@@ -28,6 +28,7 @@ import com.josiskino.fieldops.domain.Technician
 import java.io.IOException
 import java.time.Clock
 import java.time.Instant
+import java.util.Optional
 import java.util.UUID
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.map
@@ -266,7 +267,7 @@ internal class RoomOperationsRepository(
         var conflicts = 0
         var rejected = 0
         val operations = dao.operations()
-        val blocked = operations.filter { it.remoteRevision != null || it.lastError == "rejected" }.map { it.interventionId }.toSet()
+        val blocked = operations.filter { it.remoteRevision != null || it.lastError == REJECTED }.map { it.interventionId }.toSet()
         val batch = operations.filterNot { it.interventionId in blocked }
         onProgress(SyncProgress(batch.size, SyncReport(sent, retryable, conflicts, rejected)))
         for (queued in batch) {
@@ -295,7 +296,7 @@ internal class RoomOperationsRepository(
                         val current = dao.operation(operation.id) ?: return@withTransaction
                         val local = dao.intervention(operation.interventionId) ?: return@withTransaction
                         dao.updateIntervention(local.copy(syncState = SyncState.ERROR.name))
-                        dao.putOperation(current.copy(attempts = current.attempts + 1, lastError = "rejected"))
+                        dao.putOperation(current.copy(attempts = current.attempts + 1, lastError = REJECTED))
                     }
                     rejected++
                 }
@@ -333,6 +334,8 @@ internal class RoomOperationsRepository(
     }
 
     override suspend fun resolveConflict(operationId: String, resolution: ConflictResolution) {
+        val rejected = withContext(NonCancellable) { resolveRejected(operationId, resolution) }
+        if (rejected) return
         val retry = database.withTransaction {
             val operation = dao.operation(operationId) ?: return@withTransaction false
             val revision = operation.remoteRevision ?: return@withTransaction false
@@ -376,6 +379,73 @@ internal class RoomOperationsRepository(
         if (retry) scheduleSync()
     }
 
+    /**
+     * A rejected operation has no server snapshot. Retrying resends it unchanged. Keeping the server
+     * version discards every queued change for the intervention, restores the last acknowledged state
+     * and lets the next pull apply newer server data.
+     */
+    private suspend fun resolveRejected(operationId: String, resolution: ConflictResolution): Boolean {
+        val obsoleteSignature = database.withTransaction {
+            val operation = dao.operation(operationId)
+            if (operation?.lastError != REJECTED) return@withTransaction null
+            val local = dao.intervention(operation.interventionId) ?: return@withTransaction null
+            when (resolution) {
+                ConflictResolution.RETRY_LOCAL -> {
+                    dao.putOperation(operation.copy(lastError = null))
+                    dao.updateIntervention(local.copy(syncState = SyncState.PENDING.name))
+                    Optional.empty()
+                }
+                ConflictResolution.KEEP_REMOTE -> {
+                    val discarded = dao.operations().filter { it.interventionId == local.id }
+                    val type = SyncOperationType.valueOf(operation.type)
+                    val owner = JSONObject(operation.payload).optString("previousTechnicianId")
+                    val completed = operation.previousStatus == InterventionStatus.COMPLETED.name
+                    val evidence = dao.evidence(local.id)
+                    val unsigned = discarded.any { it.type == SyncOperationType.COMPLETE.name } &&
+                        evidence?.signatureId != null
+                    if (unsigned) {
+                        dao.putEvidence(requireNotNull(evidence).copy(signatureId = null, signer = null, signedAt = null))
+                    }
+                    dao.updateIntervention(
+                        local.copy(
+                            status = operation.previousStatus,
+                            technicianId = if (type == SyncOperationType.REASSIGN && owner.isNotEmpty()) owner else local.technicianId,
+                            acceptedAt = if (type == SyncOperationType.ACCEPT) null else local.acceptedAt,
+                            syncState = SyncState.SYNCED.name,
+                            serverRevision = operation.baseRevision,
+                            signaturePath = if (completed) local.signaturePath else null,
+                        ),
+                    )
+                    dao.deleteOperationsFor(local.id)
+                    Optional.ofNullable(evidence?.signatureId?.takeIf { unsigned })
+                }
+            }
+        } ?: return false
+        obsoleteSignature.orElse(null)?.let { files.deleteQuietly(it) }
+        scheduleSync()
+        return true
+    }
+
+    override suspend fun purgeEvidence() = withContext(NonCancellable) {
+        val now = clock.millis()
+        if (gateway.uploadsEvidence) {
+            val uploaded = database.withTransaction {
+                dao.uploadedEvidenceSignedBefore(now - EVIDENCE_RETENTION_MILLIS).flatMap { row ->
+                    val local = dao.intervention(row.interventionId)
+                    if (local != null) dao.updateIntervention(local.copy(photoUri = null, signaturePath = null))
+                    dao.putEvidence(row.copy(beforePhotoId = null, afterPhotoId = null, signatureId = null))
+                    listOfNotNull(row.beforePhotoId, row.afterPhotoId, row.signatureId)
+                }
+            }
+            uploaded.forEach { files.deleteQuietly(it) }
+        }
+        val referenced = dao.allEvidence()
+            .flatMap { listOfNotNull(it.beforePhotoId, it.afterPhotoId, it.signatureId) }
+            .toSet()
+        files.deleteUnreferenced(referenced, now - ORPHAN_GRACE_MILLIS)
+        Unit
+    }
+
     private suspend fun seed() = database.withTransaction {
         if (!dao.hasSeed()) DoualaSeed.insert(dao, clock.instant())
     }
@@ -409,6 +479,10 @@ internal class RoomOperationsRepository(
         )
     }
 }
+
+private const val REJECTED = "rejected"
+private const val EVIDENCE_RETENTION_MILLIS = 7L * 24 * 60 * 60 * 1000
+private const val ORPHAN_GRACE_MILLIS = 24L * 60 * 60 * 1000
 
 private fun OutboxRow.canRetryConflict(): Boolean {
     val status = remoteStatus ?: return false

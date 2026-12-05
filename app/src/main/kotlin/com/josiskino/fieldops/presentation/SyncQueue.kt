@@ -102,6 +102,14 @@ internal fun SyncQueue(
                         }
                     } else if (operation.lastError == "rejected") {
                         Text(stringResource(R.string.sync_rejected), color = MaterialTheme.colorScheme.error)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(onClick = { onResolve(operation.id, ConflictResolution.RETRY_LOCAL) }) {
+                                Text(stringResource(R.string.retry_send))
+                            }
+                            OutlinedButton(onClick = { onResolve(operation.id, ConflictResolution.KEEP_REMOTE) }) {
+                                Text(stringResource(R.string.discard_local))
+                            }
+                        }
                     } else {
                         Text(stringResource(R.string.pending))
                     }

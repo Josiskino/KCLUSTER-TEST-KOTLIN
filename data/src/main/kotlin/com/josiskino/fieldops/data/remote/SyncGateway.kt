@@ -41,12 +41,16 @@ internal sealed interface SendOutcome {
 
 internal interface SyncGateway {
     val changes: Flow<Unit>
+
+    /** True when an accepted closure means the server stored its evidence files. */
+    val uploadsEvidence: Boolean
     suspend fun send(operation: OutboxRow): SendOutcome
     suspend fun pull(): List<ServerStatus>
 }
 
 internal object LocalDemoGateway : SyncGateway, DeviceRegistration, RouteRepository {
     override val changes: Flow<Unit> = emptyFlow()
+    override val uploadsEvidence = false
     override suspend fun drivingRoute(interventionId: String, origin: Coordinates): DrivingRoute? = null
     override suspend fun update(installationId: String, technicianId: String, token: String?): Boolean = true
     override suspend fun send(operation: OutboxRow): SendOutcome = SendOutcome.Accepted(
@@ -64,6 +68,8 @@ internal object LocalDemoGateway : SyncGateway, DeviceRegistration, RouteReposit
 }
 
 internal class HttpSyncGateway(private val endpoint: String, private val files: EvidenceFiles) : SyncGateway, DeviceRegistration, RouteRepository {
+    override val uploadsEvidence = true
+
     override val changes: Flow<Unit> = callbackFlow {
         val stream = connection("/events").apply {
             connectTimeout = 5_000

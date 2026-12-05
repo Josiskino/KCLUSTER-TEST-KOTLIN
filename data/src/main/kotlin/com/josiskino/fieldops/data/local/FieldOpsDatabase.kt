@@ -107,6 +107,20 @@ internal interface OperationsDao {
     @Upsert
     suspend fun putEvidence(row: EvidenceRow)
 
+    @Query("SELECT * FROM intervention_evidence")
+    suspend fun allEvidence(): List<EvidenceRow>
+
+    @Query(
+        """
+        SELECT intervention_evidence.* FROM intervention_evidence
+        JOIN interventions ON interventions.id = intervention_evidence.interventionId
+        WHERE intervention_evidence.signedAt < :cutoff
+            AND interventions.status = 'COMPLETED' AND interventions.syncState = 'SYNCED'
+            AND NOT EXISTS (SELECT 1 FROM outbox WHERE outbox.interventionId = interventions.id)
+        """,
+    )
+    suspend fun uploadedEvidenceSignedBefore(cutoff: Long): List<EvidenceRow>
+
     @Query("SELECT * FROM outbox ORDER BY createdAt, id")
     fun observeOutbox(): Flow<List<OutboxRow>>
 

@@ -9,6 +9,10 @@ enum class Priority { NORMAL, HIGH, URGENT }
 enum class InterventionStatus { SCHEDULED, IN_PROGRESS, COMPLETED, CANCELLED }
 enum class SyncState { SYNCED, PENDING, ERROR }
 enum class SyncOperationType { START, COMPLETE, REASSIGN, ACCEPT }
+/**
+ * Resolves a conflicted or rejected operation. For a rejection, RETRY_LOCAL resends the unchanged
+ * operation and KEEP_REMOTE discards the queued changes and restores the last acknowledged state.
+ */
 enum class ConflictResolution { RETRY_LOCAL, KEEP_REMOTE }
 
 data class Intervention(
@@ -85,6 +89,12 @@ interface OperationsRepository {
     suspend fun refresh(): Boolean
     suspend fun synchronize(onProgress: suspend (SyncProgress) -> Unit = {}): SyncReport
     suspend fun resolveConflict(operationId: String, resolution: ConflictResolution)
+
+    /**
+     * Deletes local photo and signature files once the server holds them and the retention period
+     * has passed, plus abandoned files that no record references.
+     */
+    suspend fun purgeEvidence()
 }
 
 interface WorkspacePreferences {
