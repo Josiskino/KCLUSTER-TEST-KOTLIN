@@ -17,6 +17,7 @@ import com.josiskino.fieldops.domain.OperationsRepository
 import com.josiskino.fieldops.domain.RouteRepository
 import com.josiskino.fieldops.domain.WorkspacePreferences
 import java.time.Clock
+import java.time.Instant
 import org.json.JSONObject
 
 class FieldOpsData(
@@ -54,7 +55,7 @@ class FieldOpsData(
 }
 
 internal val FIELD_OPS_MIGRATIONS: Array<Migration>
-    get() = arrayOf(OUTBOX_MIGRATION, EVIDENCE_MIGRATION, ASSIGNMENT_MIGRATION, ACCEPTANCE_MIGRATION, LEGACY_OWNER_MIGRATION, SEED_POSITION_MIGRATION)
+    get() = arrayOf(OUTBOX_MIGRATION, EVIDENCE_MIGRATION, ASSIGNMENT_MIGRATION, ACCEPTANCE_MIGRATION, LEGACY_OWNER_MIGRATION, SEED_POSITION_MIGRATION, CREW_MIGRATION)
 
 private val OUTBOX_MIGRATION = object : Migration(1, 2) {
     override fun migrate(db: SupportSQLiteDatabase) {
@@ -127,6 +128,41 @@ private val SEED_POSITION_MIGRATION = object : Migration(6, 7) {
             db.execSQL(
                 "UPDATE interventions SET latitude = ?, longitude = ? WHERE id = ?",
                 arrayOf<Any>(latitude, longitude, "job-${sequence + 1}"),
+            )
+        }
+    }
+}
+
+/** Adds the second crew to databases that were already seeded. A fresh install seeds it directly. */
+private val CREW_MIGRATION = object : Migration(7, 8) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        val seeded = db.query("SELECT 1 FROM technicians LIMIT 1").use { it.moveToFirst() }
+        if (!seeded) return
+        val crew = DoualaSeed.crew(Instant.now())
+        crew.technicians.forEach {
+            db.execSQL(
+                "INSERT OR IGNORE INTO technicians (id, name, zone, latitude, longitude, lastActivityAt) VALUES (?, ?, ?, ?, ?, ?)",
+                arrayOf<Any>(it.id, it.name, it.zone, it.latitude, it.longitude, it.lastActivityAt),
+            )
+        }
+        crew.interventions.forEach {
+            db.execSQL(
+                """
+                INSERT OR IGNORE INTO interventions (
+                    id, reference, title, client, address, description, latitude, longitude, scheduledAt,
+                    priority, status, technicianId, updatedAt, syncState, serverRevision
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
+                """.trimIndent(),
+                arrayOf<Any>(
+                    it.id, it.reference, it.title, it.client, it.address, it.description, it.latitude, it.longitude,
+                    it.scheduledAt, it.priority, it.status, it.technicianId, it.updatedAt, it.syncState,
+                ),
+            )
+        }
+        crew.checklist.forEach {
+            db.execSQL(
+                "INSERT OR IGNORE INTO checklist (id, interventionId, label, checked) VALUES (?, ?, ?, ?)",
+                arrayOf<Any>(it.id, it.interventionId, it.label, if (it.checked) 1 else 0),
             )
         }
     }

@@ -5,7 +5,7 @@ import { createEvidenceStore, validClosure } from './evidence.mjs';
 import { googleRoutes, validRouteRequest } from './routes.mjs';
 import { assignmentEvents, createPushDispatch, firebaseSender } from './push.mjs';
 
-const technicianId = /^tech-[1-6]$/;
+const technicianId = /^tech-([1-9]|1[0-2])$/;
 const operationTypes = new Set(['START', 'COMPLETE', 'REASSIGN', 'ACCEPT']);
 const statuses = new Set(['SCHEDULED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED']);
 
@@ -100,7 +100,7 @@ export function createDemoServer({ stateFile, sendPush, route } = {}) {
       const operation = await readJson(request);
       if (!operation) return json(413, { error: 'payload_too_large' });
       if (
-        !/^job-([1-9]|1[0-9]|2[0-4])$/.test(operation.id) ||
+        !/^job-([1-9]|[12][0-9]|3[0-6])$/.test(operation.id) ||
         !/^[0-9a-f-]{36}$/.test(operation.operationId) ||
         !statuses.has(operation.status) ||
         !statuses.has(operation.previousStatus) ||
@@ -112,7 +112,9 @@ export function createDemoServer({ stateFile, sendPush, route } = {}) {
       }
       const receipt = data.receipts[operation.operationId];
       if (receipt) return json(200, receipt);
-      const initialTechnician = 'tech-' + Math.ceil(Number(operation.id.slice(4)) / 4);
+      const jobNumber = Number(operation.id.slice(4));
+      // Jobs 1-24 belong to the first crew (four each), jobs 25-36 to the second crew (two each).
+      const initialTechnician = 'tech-' + (jobNumber <= 24 ? Math.ceil(jobNumber / 4) : 7 + Math.floor((jobNumber - 25) / 2));
       const existing = data.interventions[operation.id];
       const current = existing ?? {
         id: operation.id,

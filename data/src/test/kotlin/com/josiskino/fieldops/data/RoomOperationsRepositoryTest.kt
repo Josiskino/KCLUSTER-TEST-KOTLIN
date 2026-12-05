@@ -16,6 +16,7 @@ import com.josiskino.fieldops.domain.PhotoSlot
 import com.josiskino.fieldops.domain.SyncOperationType
 import com.josiskino.fieldops.domain.SyncReport
 import com.josiskino.fieldops.domain.SyncState
+import com.josiskino.fieldops.domain.isOverdue
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files
@@ -71,9 +72,18 @@ class RoomOperationsRepositoryTest {
     }
 
     @Test
-    fun seedsTwentyFourInterventionsAndSixTechnicians() = runTest {
-        assertEquals(24, repository.interventions.first().size)
-        assertEquals(6, repository.technicians.first().size)
+    fun seedsTwoCrewsOfTechnicians() = runTest {
+        assertEquals(36, repository.interventions.first().size)
+        assertEquals(12, repository.technicians.first().size)
+    }
+
+    @Test
+    fun theSecondCrewStartsTheDayOnSchedule() = runTest {
+        val now = clock.instant()
+        val crew = repository.interventions.first().filter { it.technicianId in (7..12).map { n -> "tech-$n" } }
+        assertEquals(12, crew.size)
+        assertTrue(crew.none { it.isOverdue(now) }, "New technicians must not all be late")
+        assertTrue(crew.any { it.status == InterventionStatus.COMPLETED })
     }
 
     @Test

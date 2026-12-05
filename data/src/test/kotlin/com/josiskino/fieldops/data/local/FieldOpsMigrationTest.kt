@@ -58,7 +58,7 @@ class FieldOpsMigrationTest {
             )
         }
 
-        helper.runMigrationsAndValidate(DB_NAME, 7, true, *FIELD_OPS_MIGRATIONS).use { db ->
+        helper.runMigrationsAndValidate(DB_NAME, 8, true, *FIELD_OPS_MIGRATIONS).use { db ->
             db.query("SELECT payload FROM outbox WHERE id = 'op-start'").use { rows ->
                 assertTrue(rows.moveToFirst())
                 val payload = JSONObject(rows.getString(0))
@@ -108,7 +108,7 @@ class FieldOpsMigrationTest {
             )
         }
 
-        helper.runMigrationsAndValidate(DB_NAME, 7, true, *FIELD_OPS_MIGRATIONS).use { db ->
+        helper.runMigrationsAndValidate(DB_NAME, 8, true, *FIELD_OPS_MIGRATIONS).use { db ->
             db.query("SELECT payload FROM outbox WHERE id = 'op-complete'").use { rows ->
                 assertTrue(rows.moveToFirst())
                 assertEquals("tech-4", JSONObject(rows.getString(0)).getString("previousTechnicianId"))
@@ -129,13 +129,47 @@ class FieldOpsMigrationTest {
             )
         }
 
-        helper.runMigrationsAndValidate(DB_NAME, 7, true, *FIELD_OPS_MIGRATIONS).use { db ->
+        helper.runMigrationsAndValidate(DB_NAME, 8, true, *FIELD_OPS_MIGRATIONS).use { db ->
             db.query("SELECT latitude, longitude, status FROM interventions WHERE id = 'job-2'").use { rows ->
                 assertTrue(rows.moveToFirst())
                 val (latitude, longitude) = DoualaSeed.position(1)
                 assertEquals(latitude, rows.getDouble(0), 1e-9)
                 assertEquals(longitude, rows.getDouble(1), 1e-9)
                 assertEquals("IN_PROGRESS", rows.getString(2))
+            }
+        }
+    }
+
+    @Test
+    fun addsTheSecondCrewToASeededDatabase() = runTest {
+        helper.createDatabase(DB_NAME, 7).use { db ->
+            db.execSQL("INSERT INTO technicians VALUES ('tech-1', 'Paul N.', 'Bonapriso', 4.02, 9.70, 1000)")
+        }
+
+        helper.runMigrationsAndValidate(DB_NAME, 8, true, *FIELD_OPS_MIGRATIONS).use { db ->
+            db.query("SELECT COUNT(*) FROM technicians").use { rows ->
+                assertTrue(rows.moveToFirst())
+                assertEquals(7, rows.getInt(0))
+            }
+            db.query("SELECT COUNT(*) FROM interventions WHERE technicianId = 'tech-12'").use { rows ->
+                assertTrue(rows.moveToFirst())
+                assertEquals(2, rows.getInt(0))
+            }
+            db.query("SELECT COUNT(*) FROM checklist WHERE interventionId = 'job-36'").use { rows ->
+                assertTrue(rows.moveToFirst())
+                assertEquals(3, rows.getInt(0))
+            }
+        }
+    }
+
+    @Test
+    fun leavesAnUnseededDatabaseEmpty() = runTest {
+        helper.createDatabase(DB_NAME, 7).close()
+
+        helper.runMigrationsAndValidate(DB_NAME, 8, true, *FIELD_OPS_MIGRATIONS).use { db ->
+            db.query("SELECT COUNT(*) FROM technicians").use { rows ->
+                assertTrue(rows.moveToFirst())
+                assertEquals(0, rows.getInt(0))
             }
         }
     }

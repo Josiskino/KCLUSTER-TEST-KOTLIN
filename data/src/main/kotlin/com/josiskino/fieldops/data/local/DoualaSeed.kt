@@ -31,6 +31,78 @@ internal object DoualaSeed {
 
     const val INTERVENTION_COUNT = 24
 
+    /** Second crew added in schema 8: six technicians with two missions each, mostly on time. */
+    private val crewSites = listOf(
+        Site("Makepe", 4.0712, 9.7431),
+        Site("Logbessou", 4.1023, 9.7591),
+        Site("Bépanda", 4.0627, 9.7228),
+        Site("Ndokoti", 4.0461, 9.7365),
+        Site("Kotto", 4.0786, 9.7682),
+        Site("Bali", 4.0395, 9.6905),
+    )
+    private val crewNames = listOf("Aïcha M.", "Boris E.", "Clarisse N.", "Didier O.", "Grace A.", "Hervé T.")
+    const val CREW_JOB_COUNT = 12
+
+    /** Seeded position of `job-(25 + crewSequence)`. The demo backend uses the same table. */
+    fun crewPosition(crewSequence: Int): Pair<Double, Double> {
+        val site = crewSites[crewSequence / 2]
+        val (latitude, longitude) = jobOffsets[1 + crewSequence % 2]
+        return (site.latitude + latitude) to (site.longitude + longitude)
+    }
+
+    class Crew(val technicians: List<TechnicianRow>, val interventions: List<InterventionRow>, val checklist: List<ChecklistRow>)
+
+    /**
+     * Times are relative to the seeding instant so these crews start on schedule: an upcoming job
+     * for everyone, and either a completed job or one planned for tomorrow.
+     */
+    fun crew(now: Instant): Crew {
+        val zone = ZoneId.of("Africa/Douala")
+        val technicians = crewSites.mapIndexed { index, site ->
+            TechnicianRow(
+                id = "tech-${7 + index}",
+                name = crewNames[index],
+                zone = site.zone,
+                latitude = site.latitude,
+                longitude = site.longitude,
+                lastActivityAt = now.minusSeconds(240L * (index + 1)).toEpochMilli(),
+            )
+        }
+        val interventions = (0 until CREW_JOB_COUNT).map { crewSequence ->
+            val member = crewSequence / 2
+            val first = crewSequence % 2 == 0
+            val (latitude, longitude) = crewPosition(crewSequence)
+            val (status, scheduled) = when {
+                first -> InterventionStatus.SCHEDULED to now.plusSeconds(3_600L * (2 + member)).toEpochMilli()
+                member % 2 == 0 -> InterventionStatus.COMPLETED to now.minusSeconds(3_600L * 3).toEpochMilli()
+                else -> InterventionStatus.SCHEDULED to
+                    now.atZone(zone).toLocalDate().plusDays(1).atTime(9, member * 5).atZone(zone).toInstant().toEpochMilli()
+            }
+            InterventionRow(
+                id = "job-${25 + crewSequence}",
+                reference = "INT-${2065 + crewSequence}",
+                title = jobs[(member + crewSequence) % jobs.size],
+                client = clients[(member + 1 + crewSequence) % clients.size],
+                address = crewSites[member].zone,
+                description = "Inspect the site, verify service, and record the outcome.",
+                latitude = latitude,
+                longitude = longitude,
+                scheduledAt = scheduled,
+                priority = (if (crewSequence == 4) Priority.URGENT else if (first) Priority.HIGH else Priority.NORMAL).name,
+                status = status.name,
+                technicianId = technicians[member].id,
+                updatedAt = now.toEpochMilli(),
+                syncState = SyncState.SYNCED.name,
+            )
+        }
+        val checklist = interventions.flatMap { intervention ->
+            listOf("Confirm site access", "Verify equipment", "Record test result").mapIndexed { index, label ->
+                ChecklistRow("${intervention.id}-$index", intervention.id, label, intervention.status == InterventionStatus.COMPLETED.name)
+            }
+        }
+        return Crew(technicians, interventions, checklist)
+    }
+
     /** Seeded position of `job-(sequence + 1)`. The demo backend uses the same table for routes. */
     fun position(sequence: Int): Pair<Double, Double> {
         val siteIndex = sequence / jobs.size
@@ -84,8 +156,10 @@ internal object DoualaSeed {
                 )
             }
         }
-        dao.insertTechnicians(technicians)
-        dao.insertInterventions(interventions)
+        val crew = crew(now)
+        dao.insertTechnicians(technicians + crew.technicians)
+        dao.insertInterventions(interventions + crew.interventions)
+        dao.insertChecklist(crew.checklist)
         dao.insertChecklist(
             interventions.flatMap { intervention ->
                 listOf("Confirm site access", "Verify equipment", "Record test result").mapIndexed { index, label ->

@@ -5,8 +5,18 @@ const sites = [
 
 // Same scatter as DoualaSeed.position so routes end at the seeded pins.
 const jobOffsets = [[0, 0], [0.0031, -0.0024], [-0.0027, -0.0035], [0.0018, 0.0041]];
+const crewSites = [
+  [4.0712, 9.7431], [4.1023, 9.7591], [4.0627, 9.7228],
+  [4.0461, 9.7365], [4.0786, 9.7682], [4.0395, 9.6905],
+];
 
 export function seededDestination(index) {
+  if (index >= 24) {
+    const crew = index - 24;
+    const [lat, lon] = crewSites[Math.floor(crew / 2)];
+    const [dLat, dLon] = jobOffsets[1 + crew % 2];
+    return { latitude: lat + dLat, longitude: lon + dLon };
+  }
   const siteIndex = Math.floor(index / 4);
   const [lat, lon] = sites[siteIndex];
   const [dLat, dLon] = jobOffsets[(index % 4 + siteIndex) % 4];
@@ -14,7 +24,7 @@ export function seededDestination(index) {
 }
 
 export function validRouteRequest(request) {
-  return request && /^job-([1-9]|1[0-9]|2[0-4])$/.test(request.interventionId) &&
+  return request && /^job-([1-9]|[12][0-9]|3[0-6])$/.test(request.interventionId) &&
     Number.isFinite(request.latitude) && Math.abs(request.latitude) <= 90 &&
     Number.isFinite(request.longitude) && Math.abs(request.longitude) <= 180;
 }

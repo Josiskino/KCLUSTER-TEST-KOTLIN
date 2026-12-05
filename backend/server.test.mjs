@@ -166,3 +166,29 @@ test('checks the technician on acceptance and preserves its independent timestam
   assert.equal(started.status, 200);
   assert.equal((await started.json()).acceptedAt, receipt.acceptedAt);
 });
+
+test('assigns second-crew jobs to their technicians', async (t) => {
+  const server = createDemoServer().listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => server.close());
+  const base = 'http://127.0.0.1:' + server.address().port;
+  const start = (id, previousTechnicianId) => fetch(base + '/operations', {
+    method: 'POST',
+    body: JSON.stringify({
+      id,
+      type: 'START',
+      operationId: randomUUID(),
+      previousStatus: 'SCHEDULED',
+      status: 'IN_PROGRESS',
+      baseRevision: 0,
+      updatedAt: Date.now(),
+      previousTechnicianId,
+    }),
+  });
+
+  const accepted = await start('job-36', 'tech-12');
+  assert.equal(accepted.status, 200);
+  assert.equal((await accepted.json()).technicianId, 'tech-12');
+  assert.equal((await start('job-25', 'tech-8')).status, 409);
+  assert.equal((await start('job-37', 'tech-12')).status, 400);
+});
