@@ -9,3 +9,4 @@ google-services.json
 *.jks
 .DS_Store
 backend/.fieldops-state.json*
+/.env

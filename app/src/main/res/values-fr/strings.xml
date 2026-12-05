@@ -61,8 +61,7 @@
     <string name="sync_result">Envoyées : %1$d · À réessayer : %2$d · Conflits : %3$d</string>
     <string name="urgent_channel">Interventions urgentes</string>
     <string name="urgent_default_body">Une nouvelle intervention urgente est disponible</string>
-    <string name="map_attribution">© Contributeurs d’OpenStreetMap</string>
-    <string name="offline_map">Carte schématique · hors ligne</string>
+    <string name="offline_map">Carte schématique</string>
     <string name="douala">Douala</string>
     <string name="local_version">Ma version : %1$s</string>
     <string name="server_version">Version du serveur : %1$s</string>

@@ -14,28 +14,37 @@ import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.google.android.gms.maps.CameraUpdateFactory
+import com.google.android.gms.maps.model.BitmapDescriptorFactory
+import com.google.android.gms.maps.model.CameraPosition
+import com.google.android.gms.maps.model.LatLng
+import com.google.android.gms.maps.model.LatLngBounds
+import com.google.android.gms.maps.model.MapStyleOptions
+import com.google.maps.android.compose.GoogleMap
+import com.google.maps.android.compose.MapProperties
+import com.google.maps.android.compose.MapUiSettings
+import com.google.maps.android.compose.Marker
+import com.google.maps.android.compose.rememberCameraPositionState
+import com.google.maps.android.compose.rememberUpdatedMarkerState
+import com.josiskino.fieldops.BuildConfig
 import com.josiskino.fieldops.R
 import com.josiskino.fieldops.domain.Intervention
-import org.osmdroid.config.Configuration
-import org.osmdroid.tileprovider.tilesource.TileSourceFactory
-import org.osmdroid.util.GeoPoint
-import org.osmdroid.views.MapView
-import org.osmdroid.views.overlay.Marker
+import com.josiskino.fieldops.domain.InterventionStatus
+import kotlinx.coroutines.delay
 
 @Composable
 internal fun InterventionsMap(items: List<Intervention>, online: Boolean, onSelect: (String) -> Unit) {
@@ -45,7 +54,7 @@ internal fun InterventionsMap(items: List<Intervention>, online: Boolean, onSele
         }
         return
     }
-    if (online) {
+    if (online && BuildConfig.GOOGLE_MAPS_CONFIGURED) {
         OnlineMap(items, onSelect)
     } else {
         OfflineMap(items, onSelect)
@@ -55,60 +64,60 @@ internal fun InterventionsMap(items: List<Intervention>, online: Boolean, onSele
 @Composable
 private fun OnlineMap(items: List<Intervention>, onSelect: (String) -> Unit) {
     val context = LocalContext.current
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
-    val map = remember(context) {
-        val configuration = Configuration.getInstance()
-        configuration.userAgentValue = context.packageName + "/1.0"
-        configuration.osmdroidBasePath = context.cacheDir.resolve("osmdroid")
-        configuration.osmdroidTileCache = configuration.osmdroidBasePath.resolve("tiles")
-        MapView(context).apply {
-            setTileSource(TileSourceFactory.MAPNIK)
-            setMultiTouchControls(true)
+    val style = remember(context) { MapStyleOptions.loadRawResourceStyle(context, R.raw.field_ops_map_style) }
+    val points = items.map { LatLng(it.latitude, it.longitude) }
+    val camera = rememberCameraPositionState {
+        position = CameraPosition.fromLatLngZoom(points.first(), 13f)
+    }
+    var loaded by remember { mutableStateOf(false) }
+    var timedOut by remember { mutableStateOf(false) }
+    LaunchedEffect(loaded) {
+        if (!loaded) {
+            delay(8_000)
+            timedOut = true
         }
     }
-    DisposableEffect(lifecycle, map) {
-        val observer = LifecycleEventObserver { _, event ->
-            when (event) {
-                Lifecycle.Event.ON_RESUME -> map.onResume()
-                Lifecycle.Event.ON_PAUSE -> map.onPause()
-                else -> Unit
+    LaunchedEffect(loaded, points) {
+        if (loaded) {
+            if (points.distinct().size == 1) {
+                camera.move(CameraUpdateFactory.newLatLngZoom(points.first(), 15f))
+            } else {
+                val bounds = LatLngBounds.builder().apply { points.forEach(::include) }.build()
+                camera.move(CameraUpdateFactory.newLatLngBounds(bounds, 96))
             }
-        }
-        lifecycle.addObserver(observer)
-        onDispose {
-            lifecycle.removeObserver(observer)
-            if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) map.onPause()
-            map.onDetach()
         }
     }
 
-    Box(Modifier.fillMaxSize()) {
-        AndroidView(
-            factory = { map },
-            modifier = Modifier.fillMaxSize(),
-            update = { view ->
-                val ids = items.map { it.id }
-                if (view.tag != ids) {
-                    view.tag = ids
-                    val range = items.maxOf { it.latitude } - items.minOf { it.latitude }
-                    view.controller.setZoom(if (range < 0.012) 15.0 else 12.0)
-                    view.controller.setCenter(
-                        GeoPoint(items.map { it.latitude }.average(), items.map { it.longitude }.average()),
-                    )
+    if (timedOut) {
+        OfflineMap(items, onSelect)
+        return
+    }
+    GoogleMap(
+        modifier = Modifier.fillMaxSize(),
+        cameraPositionState = camera,
+        properties = MapProperties(mapStyleOptions = style, isIndoorEnabled = false),
+        uiSettings = MapUiSettings(mapToolbarEnabled = false),
+        onMapLoaded = { loaded = true },
+    ) {
+        items.forEach { intervention ->
+            key(intervention.id) {
+                val point = LatLng(intervention.latitude, intervention.longitude)
+                val marker = rememberUpdatedMarkerState(position = point)
+                val hue = when (intervention.status) {
+                    InterventionStatus.SCHEDULED -> BitmapDescriptorFactory.HUE_VIOLET
+                    InterventionStatus.IN_PROGRESS -> BitmapDescriptorFactory.HUE_ORANGE
+                    InterventionStatus.COMPLETED -> BitmapDescriptorFactory.HUE_GREEN
+                    InterventionStatus.CANCELLED -> BitmapDescriptorFactory.HUE_RED
                 }
-                view.overlays.removeAll { it is Marker }
-                items.forEach { intervention ->
-                    view.overlays.add(Marker(view).apply {
-                        position = GeoPoint(intervention.latitude, intervention.longitude)
-                        title = intervention.title
-                        setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
-                        setOnMarkerClickListener { _, _ -> onSelect(intervention.id); true }
-                    })
-                }
-                view.invalidate()
-            },
-        )
-        Attribution(stringResource(R.string.map_attribution), Modifier.align(Alignment.BottomEnd))
+                val icon = remember(hue) { BitmapDescriptorFactory.defaultMarker(hue) }
+                Marker(
+                    state = marker,
+                    title = intervention.title,
+                    icon = icon,
+                    onClick = { onSelect(intervention.id); true },
+                )
+            }
+        }
     }
 }
 
@@ -148,12 +157,5 @@ private fun OfflineMap(items: List<Intervention>, onSelect: (String) -> Unit) {
                 )
             }
         }
-    }
-}
-
-@Composable
-private fun Attribution(label: String, modifier: Modifier) {
-    Surface(color = MaterialTheme.colorScheme.surface, modifier = modifier) {
-        Text(label, Modifier.padding(4.dp), style = MaterialTheme.typography.labelSmall)
     }
 }
