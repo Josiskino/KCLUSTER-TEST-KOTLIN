@@ -68,6 +68,8 @@ interface OperationsRepository {
     val technicians: Flow<List<Technician>>
     val outbox: Flow<List<SyncOperation>>
 
+    fun observeChecklist(interventionId: String): Flow<List<ChecklistItem>>
+    suspend fun setChecklistItem(interventionId: String, itemId: String, checked: Boolean)
     suspend fun start(id: String)
     suspend fun complete(id: String)
     suspend fun refresh(): Boolean

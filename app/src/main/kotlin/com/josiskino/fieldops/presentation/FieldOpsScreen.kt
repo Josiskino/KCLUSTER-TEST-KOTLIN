@@ -37,6 +37,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.josiskino.fieldops.R
 import com.josiskino.fieldops.headingFont
 import com.josiskino.fieldops.domain.Role
@@ -114,9 +115,13 @@ fun FieldOpsScreen(
         Box(Modifier.fillMaxSize().padding(padding)) {
             Column(Modifier.fillMaxSize()) {
                 if (selection != null) {
+                    val checklist by remember(selection.id) { model.observeChecklist(selection.id) }
+                        .collectAsStateWithLifecycle(null)
                     InterventionDetails(
                         selection,
+                        checklist = checklist,
                         canEdit = state.role == Role.TECHNICIAN,
+                        onChecklistChange = { itemId, checked -> model.setChecklistItem(selection.id, itemId, checked) },
                         onStart = { model.start(selection.id) },
                         onComplete = { model.complete(selection.id) },
                     )

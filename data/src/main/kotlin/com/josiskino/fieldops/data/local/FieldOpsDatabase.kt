@@ -74,6 +74,15 @@ internal interface OperationsDao {
     @Query("SELECT * FROM technicians ORDER BY name")
     fun observeTechnicians(): Flow<List<TechnicianRow>>
 
+    @Query("SELECT * FROM checklist WHERE interventionId = :interventionId ORDER BY id")
+    fun observeChecklist(interventionId: String): Flow<List<ChecklistRow>>
+
+    @Query("SELECT * FROM checklist WHERE interventionId = :interventionId ORDER BY id")
+    suspend fun checklist(interventionId: String): List<ChecklistRow>
+
+    @Query("UPDATE checklist SET checked = :checked WHERE id = :id AND interventionId = :interventionId")
+    suspend fun setChecklistItem(interventionId: String, id: String, checked: Boolean)
+
     @Query("SELECT * FROM outbox ORDER BY createdAt, id")
     fun observeOutbox(): Flow<List<OutboxRow>>
 

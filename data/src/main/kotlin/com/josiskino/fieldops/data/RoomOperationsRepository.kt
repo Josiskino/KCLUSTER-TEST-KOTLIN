@@ -8,6 +8,7 @@ import com.josiskino.fieldops.data.local.OutboxRow
 import com.josiskino.fieldops.data.remote.SendOutcome
 import com.josiskino.fieldops.data.remote.ServerStatus
 import com.josiskino.fieldops.data.remote.SyncGateway
+import com.josiskino.fieldops.domain.ChecklistItem
 import com.josiskino.fieldops.domain.ConflictResolution
 import com.josiskino.fieldops.domain.Intervention
 import com.josiskino.fieldops.domain.InterventionStatus
@@ -27,6 +28,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import org.json.JSONArray
 import org.json.JSONObject
 import org.json.JSONException
 
@@ -60,6 +62,17 @@ internal class RoomOperationsRepository(
         }
     }
 
+    override fun observeChecklist(interventionId: String) = dao.observeChecklist(interventionId)
+        .map { rows -> rows.map { ChecklistItem(it.id, it.interventionId, it.label, it.checked) } }
+
+    override suspend fun setChecklistItem(interventionId: String, itemId: String, checked: Boolean) {
+        database.withTransaction {
+            val intervention = requireNotNull(dao.intervention(interventionId))
+            check(intervention.status == InterventionStatus.IN_PROGRESS.name && intervention.syncState != SyncState.ERROR.name)
+            dao.setChecklistItem(interventionId, itemId, checked)
+        }
+    }
+
     override suspend fun start(id: String) =
         changeStatus(id, SyncOperationType.START, InterventionStatus.IN_PROGRESS)
 
@@ -72,22 +85,28 @@ internal class RoomOperationsRepository(
             val current = InterventionStatus.valueOf(row.status)
             val allowed = when (type) {
                 SyncOperationType.START -> current == InterventionStatus.SCHEDULED
-                SyncOperationType.COMPLETE -> current == InterventionStatus.SCHEDULED || current == InterventionStatus.IN_PROGRESS
+                SyncOperationType.COMPLETE -> current == InterventionStatus.IN_PROGRESS
             }
             if (!allowed || row.syncState == SyncState.ERROR.name) return@withTransaction false
+            val checklist = if (type == SyncOperationType.COMPLETE) dao.checklist(id) else emptyList()
+            check(checklist.all { it.checked })
             val now = maxOf(clock.millis(), (dao.lastOperationTime(id) ?: 0L) + 1)
             val payload = JSONObject()
                 .put("id", id)
                 .put("status", target.name)
                 .put("updatedAt", now)
-                .toString()
+            if (checklist.isNotEmpty()) {
+                payload.put("checklist", JSONArray(checklist.map {
+                    JSONObject().put("id", it.id).put("checked", it.checked)
+                }))
+            }
             dao.updateIntervention(row.copy(status = target.name, syncState = SyncState.PENDING.name, updatedAt = now))
             dao.putOperation(
                 OutboxRow(
                     id = UUID.randomUUID().toString(),
                     interventionId = id,
                     type = type.name,
-                    payload = payload,
+                    payload = payload.toString(),
                     baseRevision = row.serverRevision,
                     previousStatus = row.status,
                     createdAt = now,

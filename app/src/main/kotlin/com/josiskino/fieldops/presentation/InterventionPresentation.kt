@@ -2,6 +2,7 @@ package com.josiskino.fieldops.presentation
 
 import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -19,6 +20,8 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -36,9 +39,11 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.josiskino.fieldops.R
+import com.josiskino.fieldops.domain.ChecklistItem
 import com.josiskino.fieldops.domain.Intervention
 import com.josiskino.fieldops.domain.InterventionStatus
 import com.josiskino.fieldops.domain.Priority
@@ -145,7 +150,9 @@ private fun StatusPill(label: String, tint: Color) {
 @Composable
 internal fun InterventionDetails(
     intervention: Intervention,
+    checklist: List<ChecklistItem>?,
     canEdit: Boolean,
+    onChecklistChange: (String, Boolean) -> Unit,
     onStart: () -> Unit,
     onComplete: () -> Unit,
 ) {
@@ -186,8 +193,16 @@ internal fun InterventionDetails(
         if (editable && intervention.status == InterventionStatus.SCHEDULED) {
             Button(onClick = onStart, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.start)) }
         }
+        if (checklist != null && checklist.isNotEmpty() && intervention.status != InterventionStatus.SCHEDULED) {
+            ChecklistCard(
+                items = checklist,
+                enabled = editable && intervention.status == InterventionStatus.IN_PROGRESS,
+                onChange = onChecklistChange,
+            )
+        }
         if (editable && intervention.status == InterventionStatus.IN_PROGRESS) {
             Button(
+                enabled = checklist?.all { it.checked } == true,
                 onClick = {
                     awaitingCompletion = true
                     onComplete()
@@ -195,6 +210,36 @@ internal fun InterventionDetails(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(stringResource(R.string.validate))
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChecklistCard(
+    items: List<ChecklistItem>,
+    enabled: Boolean,
+    onChange: (String, Boolean) -> Unit,
+) {
+    val completed = items.count { it.checked }
+    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(stringResource(R.string.checklist), style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(R.string.technician_summary, completed, items.size))
+            }
+            LinearProgressIndicator(progress = { completed.toFloat() / items.size }, modifier = Modifier.fillMaxWidth())
+            items.forEach { item ->
+                Row(
+                    Modifier.fillMaxWidth()
+                        .toggleable(item.checked, enabled = enabled, role = Role.Checkbox) { onChange(item.id, it) }
+                        .padding(vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Checkbox(item.checked, onCheckedChange = null, enabled = enabled)
+                    Text(item.label, style = MaterialTheme.typography.bodyMedium)
+                }
             }
         }
     }

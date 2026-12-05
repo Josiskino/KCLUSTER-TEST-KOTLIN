@@ -53,6 +53,10 @@ class FieldOpsViewModel(
 
     fun selectRole(role: Role) = submit { preferences.setRole(role) }
     fun selectLanguage(language: Language) = submit { preferences.setLanguage(language) }
+    fun observeChecklist(interventionId: String) = operations.observeChecklist(interventionId)
+    fun setChecklistItem(interventionId: String, itemId: String, checked: Boolean) =
+        submit { operations.setChecklistItem(interventionId, itemId, checked) }
+
     fun start(id: String) = submit { operations.start(id) }
     fun complete(id: String) = submit { operations.complete(id) }
     fun resolve(id: String, resolution: ConflictResolution) = submit { operations.resolveConflict(id, resolution) }
