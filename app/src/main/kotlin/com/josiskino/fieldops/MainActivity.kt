@@ -45,6 +45,8 @@ import com.josiskino.fieldops.sync.PushRegistrationWorker
 import com.josiskino.fieldops.sync.SyncScheduler
 import com.josiskino.fieldops.widget.FieldOpsWidget
 import java.util.Locale
+import android.content.ContextWrapper
+import android.content.res.Resources
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import org.koin.core.context.GlobalContext
@@ -123,9 +125,14 @@ private fun WithWorkspaceLocale(language: Language, content: @Composable () -> U
         val context = LocalContext.current
         val configuration = LocalConfiguration.current
         val localized = remember(context, configuration, language) {
-            context.createConfigurationContext(
+            val resources = context.createConfigurationContext(
                 Configuration(configuration).apply { setLocale(Locale.forLanguageTag(language.tag)) },
-            )
+            ).resources
+            // Wrap the activity instead of replacing it, so permission launchers and startActivity
+            // still find the activity through the context chain.
+            object : ContextWrapper(context) {
+                override fun getResources(): Resources = resources
+            }
         }
         CompositionLocalProvider(
             LocalContext provides localized,

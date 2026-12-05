@@ -32,6 +32,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.josiskino.fieldops.R
@@ -56,6 +60,7 @@ internal fun TechnicianInterventions(
     var query by rememberSaveable { mutableStateOf("") }
     var filter by rememberSaveable { mutableStateOf(MissionFilter.ALL) }
     val context = LocalContext.current
+    val focusManager = LocalFocusManager.current
     val search = query.trim()
     val matching = interventions.filter {
         search.isEmpty() || listOf(
@@ -74,7 +79,9 @@ internal fun TechnicianInterventions(
                 value = query,
                 onValueChange = { query = it },
                 modifier = Modifier.fillMaxWidth(),
-                label = { Text(stringResource(R.string.search_interventions)) },
+                placeholder = { Hint(stringResource(R.string.search_placeholder)) },
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                 shape = RoundedCornerShape(12.dp),
                 singleLine = true,

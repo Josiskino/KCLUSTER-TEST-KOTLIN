@@ -13,7 +13,6 @@ import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.core.net.toUri
@@ -107,12 +106,11 @@ internal fun InterventionCard(intervention: Intervention, onClick: () -> Unit) {
     val locale = LocalConfiguration.current.locales[0]
     val time = DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT)
         .withLocale(locale).withZone(DOUALA).format(intervention.scheduledAt)
-    val accent = intervention.priority.tone()
     Card(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
-        border = BorderStroke(1.dp, accent?.copy(alpha = 0.45f) ?: MaterialTheme.colorScheme.outlineVariant),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
     ) {
         Row(
@@ -168,12 +166,13 @@ internal fun InterventionStatus.isOpen() =
 @Composable
 internal fun StatusPill(label: String, tint: Color, icon: ImageVector? = null) {
     Surface(
-        shape = MaterialTheme.shapes.extraLarge,
-        color = tint.copy(alpha = 0.12f),
+        shape = RoundedCornerShape(4.dp),
+        color = tint.copy(alpha = 0.08f),
         contentColor = tint,
+        border = BorderStroke(1.dp, tint.copy(alpha = 0.45f)),
     ) {
         Row(
-            Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+            Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
@@ -195,9 +194,9 @@ internal fun InterventionDetails(
     onSaveObservations: (String) -> Unit,
     loadEvidenceFile: suspend (String) -> ByteArray?,
     onComplete: (ClientSignature) -> Unit,
+    onDirections: () -> Unit,
 ) {
     val locale = LocalConfiguration.current.locales[0]
-    val context = LocalContext.current
     val time = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT)
         .withLocale(locale).withZone(DOUALA).format(intervention.scheduledAt)
     val feedback = LocalHapticFeedback.current
@@ -240,7 +239,7 @@ internal fun InterventionDetails(
                     Text(intervention.displayClient)
                     Text(intervention.address, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     OutlinedButton(
-                        onClick = { context.openDirections(intervention.latitude, intervention.longitude) },
+                        onClick = onDirections,
                         contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
                     ) {
                         Icon(
@@ -353,8 +352,8 @@ private fun ChecklistCard(
 
 internal val DOUALA: ZoneId = ZoneId.of("Africa/Douala")
 
-/** Opens turn-by-turn directions in Google Maps, or any app that handles a geo link. */
-internal fun Context.openDirections(latitude: Double, longitude: Double) {
+/** Hands the trip to Google Maps, or any app that handles a geo link, for turn-by-turn guidance. */
+internal fun Context.openNavigation(latitude: Double, longitude: Double) {
     val navigation = Intent(Intent.ACTION_VIEW, "google.navigation:q=$latitude,$longitude".toUri())
     val fallback = Intent(Intent.ACTION_VIEW, "geo:$latitude,$longitude?q=$latitude,$longitude".toUri())
     try {

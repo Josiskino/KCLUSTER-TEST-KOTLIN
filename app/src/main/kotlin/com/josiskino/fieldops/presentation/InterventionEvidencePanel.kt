@@ -118,13 +118,15 @@ internal fun InterventionEvidencePanel(
                 DisposableEffect(Unit) {
                     onDispose { if (observations != saved) saveObservations(observations) }
                 }
+                Text(stringResource(R.string.observations), style = MaterialTheme.typography.titleMedium)
                 OutlinedTextField(
                     value = observations,
                     onValueChange = { observations = it.take(1_000) },
-                    label = { Text(stringResource(R.string.observations)) },
+                    placeholder = { Hint(stringResource(R.string.observations_placeholder)) },
                     supportingText = { Text(stringResource(R.string.observations_autosave)) },
                     modifier = Modifier.fillMaxWidth(),
-                    minLines = 2,
+                    shape = RoundedCornerShape(8.dp),
+                    minLines = 3,
                 )
             } else if (evidence.observations.isNotBlank()) {
                 Text(stringResource(R.string.observations), style = MaterialTheme.typography.titleMedium)
@@ -146,6 +148,7 @@ internal fun InterventionEvidencePanel(
     val slot = cameraSlot
     if (slot != null && editable) {
         CameraEvidenceDialog(
+            title = stringResource(if (slot == PhotoSlot.BEFORE) R.string.photo_title_before else R.string.photo_title_after),
             onDismiss = { cameraSlot = null },
             onPhoto = { bytes ->
                 onPhoto(slot, bytes)

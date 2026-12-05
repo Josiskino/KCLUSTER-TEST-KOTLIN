@@ -22,6 +22,13 @@ import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Row
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.Icons
+import androidx.compose.material3.Icon
+import androidx.compose.material3.InputChip
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -52,8 +59,14 @@ internal fun ManagerMap(
     online: Boolean,
     onTechnician: (String) -> Unit,
     onIntervention: (String) -> Unit,
+    focusedTechnicianId: String? = null,
+    onClearFocus: () -> Unit = {},
 ) {
     var view by rememberSaveable { mutableStateOf(ManagerMapView.INTERVENTIONS) }
+    LaunchedEffect(focusedTechnicianId) {
+        if (focusedTechnicianId != null) view = ManagerMapView.TECHNICIANS
+    }
+    val focused = state.technicians.firstOrNull { it.id == focusedTechnicianId }
     var filter by rememberSaveable { mutableStateOf(ManagerMapFilter.ALL) }
     var zone by rememberSaveable { mutableStateOf<String?>(null) }
     val interventions = when (filter) {
@@ -62,7 +75,7 @@ internal fun ManagerMap(
         ManagerMapFilter.ERRORS -> state.interventions.filter { it.syncState == SyncState.ERROR }
     }
     val pins = if (view == ManagerMapView.TECHNICIANS) {
-        state.technicians.map { tech ->
+        state.technicians.filter { focused == null || it.id == focused.id }.map { tech ->
             FieldMapPin(tech.id, tech.name, tech.latitude, tech.longitude, PinTone.TECHNICIAN) { onTechnician(tech.id) }
         }
     } else {
@@ -81,9 +94,22 @@ internal fun ManagerMap(
             ManagerMapView.entries.forEachIndexed { index, entry ->
                 SegmentedButton(
                     selected = view == entry,
-                    onClick = { view = entry },
+                    onClick = {
+                        view = entry
+                        if (focused != null) onClearFocus()
+                    },
                     shape = SegmentedButtonDefaults.itemShape(index, ManagerMapView.entries.size),
                 ) { Text(stringResource(entry.label)) }
+            }
+        }
+        if (focused != null && view == ManagerMapView.TECHNICIANS) {
+            Row(Modifier.padding(horizontal = 16.dp)) {
+                InputChip(
+                    selected = true,
+                    onClick = onClearFocus,
+                    label = { Text(focused.name) },
+                    trailingIcon = { Icon(Icons.Default.Close, stringResource(R.string.show_all), Modifier.size(18.dp)) },
+                )
             }
         }
         if (view == ManagerMapView.INTERVENTIONS) {

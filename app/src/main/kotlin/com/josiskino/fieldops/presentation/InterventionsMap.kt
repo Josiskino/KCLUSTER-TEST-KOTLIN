@@ -97,7 +97,7 @@ internal fun InterventionsMap(
     }
     Box(Modifier.fillMaxSize()) {
         FieldMap(pins, online, route)
-        StatusLegend(Modifier.align(Alignment.BottomStart).padding(12.dp))
+        StatusLegend(Modifier.align(Alignment.TopStart).padding(12.dp))
     }
 }
 
@@ -140,7 +140,7 @@ private fun OnlineMap(items: List<FieldMapPin>, route: DrivingRoute?) {
                 camera.move(CameraUpdateFactory.newLatLngZoom(points.first(), 15f))
             } else {
                 val bounds = LatLngBounds.builder().apply { points.forEach(::include) }.build()
-                camera.move(CameraUpdateFactory.newLatLngBounds(bounds, 96))
+                camera.move(CameraUpdateFactory.newLatLngBounds(bounds, 180))
             }
         }
     }
@@ -174,7 +174,7 @@ private fun OnlineMap(items: List<FieldMapPin>, route: DrivingRoute?) {
                         pin.tone, pin.urgent,
                         state = marker,
                         title = pin.label,
-                        anchor = Offset(0.5f, 1f),
+                        anchor = if (pin.tone == PinTone.TECHNICIAN) Offset(0.5f, 0.5f) else Offset(0.5f, 1f),
                         onClick = { pin.onSelect(); true },
                     ) {
                         StatusMarker(pin)
@@ -258,6 +258,23 @@ private fun ZonePin(pin: FieldMapPin) {
 
 @Composable
 private fun StatusMarker(pin: FieldMapPin) {
+    if (pin.tone == PinTone.TECHNICIAN) {
+        // People are shown as initials so they never look like a mission pin.
+        Surface(
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(2.dp, MaterialTheme.colorScheme.onSurface),
+            shadowElevation = 3.dp,
+            modifier = Modifier.size(40.dp),
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                val initials = pin.label.split(' ', '.').filter { it.isNotBlank() }.take(2)
+                    .joinToString("") { it.take(1).uppercase() }
+                Text(initials, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+            }
+        }
+        return
+    }
     val tone = pin.tone.color()
     Box(Modifier.size(44.dp), contentAlignment = Alignment.TopCenter) {
         Icon(Icons.Default.LocationOn, contentDescription = pin.label, tint = tone, modifier = Modifier.size(44.dp))

@@ -1,6 +1,7 @@
 package com.josiskino.fieldops.presentation
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -20,7 +20,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -29,10 +28,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
@@ -43,12 +45,12 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.josiskino.fieldops.R
 import com.josiskino.fieldops.headingFont
-import com.josiskino.fieldops.domain.DrivingRoute
 import com.josiskino.fieldops.domain.InterventionEvidence
 import com.josiskino.fieldops.domain.Role
 import com.josiskino.fieldops.domain.SyncProgress
 import java.time.Instant
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -63,11 +65,14 @@ fun FieldOpsScreen(
 ) {
     var pane by rememberSaveable { mutableStateOf(WorkspacePane.OPERATIONS) }
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
-    var route by remember { mutableStateOf<DrivingRoute?>(null) }
+    var routeTargetId by rememberSaveable { mutableStateOf<String?>(null) }
+    var settingsRoute by rememberSaveable { mutableStateOf(SettingsRoute.MAIN) }
+    var focusedTechnicianId by rememberSaveable { mutableStateOf<String?>(null) }
     var reassignmentId by rememberSaveable { mutableStateOf<String?>(null) }
     var technicianId by rememberSaveable { mutableStateOf<String?>(null) }
     var mapSelectionId by rememberSaveable { mutableStateOf<String?>(null) }
-    var showSettings by rememberSaveable { mutableStateOf(false) }
+    val focusManager = LocalFocusManager.current
+    val routeTarget = state.interventions.firstOrNull { it.id == routeTargetId }
     val selection = state.visibleInterventions.firstOrNull { it.id == selectedId }
     val now by produceState(Instant.now()) {
         while (true) {
@@ -89,13 +94,34 @@ fun FieldOpsScreen(
         }
         if (online) model.refresh()
         selectedId = null
+        routeTargetId = null
         pane = WorkspacePane.MAP
-        route = null
         mapSelectionId = id
         onMapRequestHandled()
     }
 
-    BackHandler(selectedId != null) { selectedId = null }
+    val inSettingsPage = selectedId == null && routeTargetId == null &&
+        pane == WorkspacePane.SETTINGS && settingsRoute != SettingsRoute.MAIN
+    BackHandler(routeTargetId != null || selectedId != null || inSettingsPage) {
+        when {
+            routeTargetId != null -> routeTargetId = null
+            selectedId != null -> selectedId = null
+            else -> settingsRoute = SettingsRoute.MAIN
+        }
+    }
+    val scope = rememberCoroutineScope()
+    val roleMessages = Role.entries.associateWith { stringResource(R.string.role_switched, stringResource(it.label())) }
+    // Switching role resets the workspace and confirms the change, so it is never silent.
+    fun switchRole(role: Role) {
+        if (role == state.role) return
+        settingsRoute = SettingsRoute.MAIN
+        focusedTechnicianId = null
+        model.selectRole(role)
+        scope.launch {
+            snackbar.currentSnackbarData?.dismiss()
+            snackbar.showSnackbar(roleMessages.getValue(role))
+        }
+    }
     LaunchedEffect(error) {
         if (error) {
             snackbar.showSnackbar(failure)
@@ -116,7 +142,14 @@ fun FieldOpsScreen(
                 title = {
                     val titleSize = if (LocalConfiguration.current.screenWidthDp < 360) 16 else 17
                     Text(
-                        stringResource(if (selection == null) R.string.app_name else R.string.intervention),
+                        stringResource(
+                            when {
+                                routeTarget != null -> R.string.directions
+                                selection != null -> R.string.intervention
+                                pane == WorkspacePane.SETTINGS -> settingsRoute.title
+                                else -> R.string.app_name
+                            },
+                        ),
                         fontWeight = FontWeight.SemiBold,
                         fontSize = titleSize.sp,
                         fontFamily = remember(titleSize) { headingFont(titleSize) },
@@ -125,35 +158,46 @@ fun FieldOpsScreen(
                     )
                 },
                 navigationIcon = {
-                    if (selection != null) {
-                        IconButton(onClick = { selectedId = null }) {
+                    if (routeTarget != null || selection != null || inSettingsPage) {
+                        IconButton(onClick = {
+                            when {
+                                routeTarget != null -> routeTargetId = null
+                                selection != null -> selectedId = null
+                                else -> settingsRoute = SettingsRoute.MAIN
+                            }
+                        }) {
                             Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back))
                         }
                     }
                 },
                 actions = {
-                    if (selection == null) {
+                    if (routeTarget == null && selection == null && pane != WorkspacePane.SETTINGS) {
                         RoleMenu(state.role) { role ->
                             pane = WorkspacePane.OPERATIONS
-                            route = null
-                            model.selectRole(role)
-                        }
-                        IconButton(onClick = { showSettings = true }) {
-                            Icon(Icons.Default.Settings, stringResource(R.string.settings))
+                            switchRole(role)
                         }
                     }
                 },
             )
         },
         bottomBar = {
-            if (selection == null) {
-                WorkspaceTabs(pane, state.role) { pane = it }
+            if (selection == null && routeTarget == null) {
+                WorkspaceTabs(pane, state.role) {
+                    if (it == WorkspacePane.SETTINGS && pane == WorkspacePane.SETTINGS) settingsRoute = SettingsRoute.MAIN
+                    pane = it
+                }
             }
         },
     ) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding)) {
+        Box(
+            Modifier.fillMaxSize().padding(padding)
+                // Tapping outside a text field closes the keyboard and clears its focus.
+                .pointerInput(Unit) { detectTapGestures { focusManager.clearFocus() } },
+        ) {
             Column(Modifier.fillMaxSize()) {
-                if (selection != null) {
+                if (routeTarget != null) {
+                    RouteScreen(routeTarget, online) { origin -> model.routeTo(routeTarget.id, origin) }
+                } else if (selection != null) {
                     val checklist by remember(selection.id) { model.observeChecklist(selection.id) }
                         .collectAsStateWithLifecycle(null)
                     val evidence by remember(selection.id) { model.observeEvidence(selection.id) }
@@ -169,24 +213,9 @@ fun FieldOpsScreen(
                         onSaveObservations = { model.saveObservations(selection.id, it) },
                         loadEvidenceFile = model::loadEvidenceFile,
                         onComplete = { model.complete(selection.id, it) },
+                        onDirections = { routeTargetId = selection.id },
                     )
                 } else {
-                    val currentRoute = route
-                    if (online && currentRoute != null && pane == WorkspacePane.MAP && state.role == Role.TECHNICIAN) {
-                        Row(
-                            Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                stringResource(
-                                    R.string.route_summary, currentRoute.distanceMeters / 1000.0,
-                                    ((currentRoute.durationSeconds + 59) / 60).toInt(),
-                                ),
-                                modifier = Modifier.weight(1f),
-                            )
-                            TextButton(onClick = { route = null }) { Text(stringResource(R.string.clear_route)) }
-                        }
-                    }
                     Box(Modifier.fillMaxWidth().weight(1f)) {
                         if (state.loading) {
                             CircularProgressIndicator(Modifier.align(Alignment.Center))
@@ -198,14 +227,30 @@ fun FieldOpsScreen(
                                     TechnicianInterventions(state.visibleInterventions, { selectedId = it }, { model.start(it) })
                                 }
                                 WorkspacePane.MAP -> if (state.role == Role.MANAGER) {
-                                ManagerMap(state, now, online, { technicianId = it }, { mapSelectionId = it })
-                            } else {
-                                InterventionsMap(state.visibleInterventions, online, route) {
-                                    route = null
-                                    mapSelectionId = it
+                                    ManagerMap(
+                                        state, now, online, { technicianId = it }, { mapSelectionId = it },
+                                        focusedTechnicianId = focusedTechnicianId,
+                                        onClearFocus = { focusedTechnicianId = null },
+                                    )
+                                } else {
+                                    InterventionsMap(state.visibleInterventions, online, null) { mapSelectionId = it }
                                 }
-                            }
+                                WorkspacePane.CALENDAR -> CalendarPane(state.visibleInterventions) { selectedId = it }
                                 WorkspacePane.SYNC -> SyncQueue(state, online, syncProgress, model::sync, model::resolve)
+                                WorkspacePane.SETTINGS -> SettingsPage(
+                                    state = state,
+                                    now = now,
+                                    route = settingsRoute,
+                                    onNavigate = { settingsRoute = it },
+                                    selectRole = ::switchRole,
+                                    selectLanguage = model::selectLanguage,
+                                    selectTechnician = model::selectTechnician,
+                                    onTechnicianDetails = { technicianId = it },
+                                    onLocateTechnician = {
+                                        focusedTechnicianId = it
+                                        pane = WorkspacePane.MAP
+                                    },
+                                )
                             }
                         }
                     }
@@ -232,10 +277,9 @@ fun FieldOpsScreen(
         )
     }
 
-    if (mapSelection != null && pane == WorkspacePane.MAP && selection == null) {
+    if (mapSelection != null && pane == WorkspacePane.MAP && selection == null && routeTarget == null) {
         MapInterventionSheet(
             mapSelection,
-            online,
             canStart = state.role == Role.TECHNICIAN,
             onDismiss = { mapSelectionId = null },
             onOpen = {
@@ -243,9 +287,8 @@ fun FieldOpsScreen(
                 mapSelectionId = null
             },
             onStart = { model.start(mapSelection.id) },
-            loadRoute = { model.routeTo(mapSelection.id, it) },
-            onRoute = { result ->
-                route = result
+            onDirections = {
+                routeTargetId = mapSelection.id
                 mapSelectionId = null
             },
         )
@@ -261,23 +304,6 @@ fun FieldOpsScreen(
                 model.reassign(reassignment.id, newTechnician)
                 reassignmentId = null
             },
-        )
-    }
-
-    if (showSettings) {
-        WorkspaceSettings(
-            state.role,
-            { role ->
-                pane = WorkspacePane.OPERATIONS
-                route = null
-                model.selectRole(role)
-            },
-            state.language,
-            model::selectLanguage,
-            state.technicians.firstOrNull { it.id == state.technicianId },
-            state.technicians,
-            model::selectTechnician,
-            onDismiss = { showSettings = false },
         )
     }
 }

@@ -4,6 +4,12 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -46,7 +52,8 @@ internal fun ManagerOverview(
     val metrics = state.metrics
     val animatedCompletion by animateFloatAsState(metrics.completion)
     LazyColumn(
-        modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 32.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item { SectionHeading(stringResource(R.string.operations_overview)) }
@@ -77,17 +84,31 @@ internal fun ManagerOverview(
             MetricCard {
                 Text(stringResource(R.string.status_breakdown), style = MaterialTheme.typography.titleMedium)
                 if (metrics.total > 0) {
-                    Row(Modifier.fillMaxWidth().height(8.dp)) {
+                    Row(
+                        Modifier.fillMaxWidth().height(14.dp).clip(RoundedCornerShape(4.dp)),
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
                         InterventionStatus.entries.forEach { status ->
                             val share = metrics.share(status)
-                            if (share > 0) Box(Modifier.height(8.dp).weight(share).background(status.tone()))
+                            if (share > 0) Box(Modifier.fillMaxHeight().weight(share).background(status.tone()))
                         }
                     }
                 }
                 InterventionStatus.entries.forEach { status ->
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(stringResource(status.label()), color = status.tone())
-                        Text(metrics.byStatus.getValue(status).toString())
+                    val count = metrics.byStatus.getValue(status)
+                    Row(
+                        Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Box(Modifier.size(12.dp).background(status.tone(), RoundedCornerShape(3.dp)))
+                        Text(stringResource(status.label()), Modifier.weight(1f))
+                        Text(
+                            stringResource(R.string.percent, (metrics.share(status) * 100).roundToInt()),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        Text(count.toString(), Modifier.width(28.dp), fontWeight = FontWeight.SemiBold, textAlign = TextAlign.End)
                     }
                 }
             }
@@ -99,7 +120,7 @@ internal fun ManagerOverview(
             val overdue = assigned.count { it.isOverdue(now) }
             MetricCard(Modifier.clickable { onTechnician(technician.id) }) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    TechnicianAvatar(technician.name)
+                    TechnicianInitials(technician.name)
                     Column(Modifier.weight(1f)) {
                         Text(technician.name, fontWeight = FontWeight.SemiBold)
                         Text(
@@ -147,16 +168,5 @@ private fun MetricCard(modifier: Modifier = Modifier, content: @Composable () ->
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             content()
         }
-    }
-}
-
-@Composable
-private fun TechnicianAvatar(name: String) {
-    val initials = name.split(' ', '.').filter { it.isNotBlank() }.take(2).joinToString("") { it.take(1).uppercase() }
-    Box(
-        Modifier.size(40.dp).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f), CircleShape),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(initials, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
     }
 }

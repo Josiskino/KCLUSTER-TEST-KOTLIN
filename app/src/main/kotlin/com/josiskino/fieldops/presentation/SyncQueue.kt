@@ -79,10 +79,11 @@ internal fun SyncQueue(
         }
         if (state.outbox.isEmpty()) {
             item {
+                // Fill the remaining height so the empty state sits in the middle of the screen.
                 Column(
-                    Modifier.fillMaxWidth().padding(vertical = 48.dp, horizontal = 24.dp),
+                    Modifier.fillParentMaxHeight(0.8f).fillMaxWidth().padding(horizontal = 24.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
                 ) {
                     Icon(
                         Icons.Default.CheckCircle,
