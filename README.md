@@ -4,13 +4,28 @@ Field application for the native Android recruitment exercise. Kotlin, Jetpack C
 
 ## Build
 
-With Android SDK Platform 36 and JDK 17+ installed:
+With Android SDK Platform 36 and JDK 17+ installed, point Gradle to the SDK with `ANDROID_HOME` or `sdk.dir` in `local.properties`:
 
 ```sh
-./gradlew :domain:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+./gradlew :domain:test :data:testDebugUnitTest :app:lintDebug :app:assembleDebug
 node --test backend/server.test.mjs
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
+
+`:data:testDebugUnitTest` runs the Room migration tests and the repository tests (queue order, retries, 409 conflicts, rejections and evidence retention) on Robolectric.
+
+### Release build
+
+`./gradlew :app:assembleRelease` produces a shrunk R8 build. Create an ignored `key.properties` at the repository root to sign it. Without it the APK stays unsigned. It never falls back to the debug key.
+
+```properties
+storeFile=keystore/fieldops-release.jks
+storePassword=...
+keyAlias=fieldops
+keyPassword=...
+```
+
+Set the version with `-PfieldOps.versionCode=2 -PfieldOps.versionName=1.1`. Cloud backup and device transfer exclude the database, preferences and evidence files.
 
 The APK defaults to a standalone simulation. Room seeds 24 interventions across six Douala zones and six technicians on first run. See the [scenario delivery plan](docs/superpowers/plans/2026-12-05-fieldops-scenarios.md) for the baseline, implementation and remaining acceptance checks.
 
@@ -58,7 +73,8 @@ The variants are `com.josiskino.fieldops.shared` and `com.josiskino.fieldops.man
 
 - Return online after completing work in airplane mode. Android validates Internet connectivity and the app displays a transient banner and haptic on network loss and recovery. WorkManager drains queued operations and the in-app queue and local notification report progress. Before confirming a closure, the backend accepts idempotent photo and signature uploads.
 - The manager dashboard reacts to Room data. Online shared builds subscribe to a server event stream and pull acknowledged revisions on each notification and reconnection. The completion denominator excludes cancellations. The status distribution uses all interventions. Pending and error counts describe the current Room data.
-- Open the manager map, choose **Overdue**, and tap a zone or switch to **Technicians** and tap a technician. The technician sheet shows current assignments and the last activity from demo data. A scheduled synced intervention may be reassigned. A stale operation gets HTTP 409. The queue shows local and server statuses and the server assignment. Retry is available for compatible status and assignment revisions. Keeping the server retains the captured files locally.
+- Open the manager map, choose **Overdue**, and tap a zone or switch to **Technicians** and tap a technician. The technician sheet shows current assignments and the last activity from demo data. A scheduled synced intervention may be reassigned. A stale operation gets HTTP 409. The queue shows local and server statuses and the server assignment. Retry is available for compatible status and assignment revisions. Keeping the server retains the captured files locally. A change the server rejects (HTTP 4xx) can be sent again or discarded. Discarding drops the queued changes for that intervention, restores its last acknowledged state and removes the unsent signature. Photos remain for a new closure.
+- Photos and signatures stay on the device for seven days after a closure the shared server acknowledged, then the sync worker deletes the files and keeps the closure record. Standalone builds keep them. Unreferenced files older than a day are removed.
 - Add **FieldOps · My day** through the launcher widget picker. The widget uses Room for the daily completion, next scheduled or urgent mission and pending count. It refreshes after app state and WorkManager changes.
 
 ## FCM setup and test
@@ -76,7 +92,7 @@ Reassign a scheduled intervention from the first technician to the second and wa
 
 ## Verification
 
-Gradle domain and application unit tests, Android lint, debug assembly and all Node integration tests passed. A Samsung running Android 13 rendered the styled Google map. In airplane mode the technician checklist survived force-stop and relaunch. A shared backend reassignment sent an urgent alert and a withdrawal through Firebase to two separate installations on that phone. Notification actions were present on the urgent alert. Device verification of the action result, full photo and signature walkthrough, optional Routes endpoint and installed widget is pending.
+Gradle domain and data unit tests, Android lint, debug assembly and all Node integration tests passed. A Samsung running Android 13 rendered the styled Google map. In airplane mode the technician checklist survived force-stop and relaunch. A shared backend reassignment sent an urgent alert and a withdrawal through Firebase to two separate installations on that phone. Notification actions were present on the urgent alert. Device verification of the action result, full photo and signature walkthrough, optional Routes endpoint and installed widget is pending.
 
 ## Limits and AI assistance
 
