@@ -4,12 +4,14 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.josiskino.fieldops.domain.ClientSignature
 import com.josiskino.fieldops.domain.ConflictResolution
+import com.josiskino.fieldops.domain.Coordinates
 import com.josiskino.fieldops.domain.Intervention
 import com.josiskino.fieldops.domain.InterventionMetrics
 import com.josiskino.fieldops.domain.Language
 import com.josiskino.fieldops.domain.OperationsRepository
 import com.josiskino.fieldops.domain.PhotoSlot
 import com.josiskino.fieldops.domain.Role
+import com.josiskino.fieldops.domain.RouteRepository
 import com.josiskino.fieldops.domain.SyncOperation
 import com.josiskino.fieldops.domain.Technician
 import com.josiskino.fieldops.domain.WorkspacePreferences
@@ -40,6 +42,7 @@ data class WorkspaceUiState(
 class FieldOpsViewModel(
     private val operations: OperationsRepository,
     private val preferences: WorkspacePreferences,
+    private val routes: RouteRepository,
     val online: StateFlow<Boolean>,
     private val enqueueSync: () -> Unit,
 ) : ViewModel() {
@@ -70,6 +73,7 @@ class FieldOpsViewModel(
     suspend fun loadEvidenceFile(fileId: String) = operations.loadEvidenceFile(fileId)
     fun complete(id: String, signature: ClientSignature) = submit { operations.complete(id, signature) }
     fun resolve(id: String, resolution: ConflictResolution) = submit { operations.resolveConflict(id, resolution) }
+    suspend fun routeTo(id: String, from: Coordinates) = routes.drivingRoute(id, from)
     suspend fun refresh() = operations.refresh()
 
     suspend fun observeRemoteChanges() {

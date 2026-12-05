@@ -2,7 +2,10 @@ package com.josiskino.fieldops.data.remote
 
 import com.josiskino.fieldops.data.local.EvidenceFiles
 import com.josiskino.fieldops.data.local.OutboxRow
+import com.josiskino.fieldops.domain.Coordinates
 import com.josiskino.fieldops.domain.DeviceRegistration
+import com.josiskino.fieldops.domain.DrivingRoute
+import com.josiskino.fieldops.domain.RouteRepository
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URI
@@ -42,8 +45,9 @@ internal interface SyncGateway {
     suspend fun pull(): List<ServerStatus>
 }
 
-internal object LocalDemoGateway : SyncGateway, DeviceRegistration {
+internal object LocalDemoGateway : SyncGateway, DeviceRegistration, RouteRepository {
     override val changes: Flow<Unit> = emptyFlow()
+    override suspend fun drivingRoute(interventionId: String, origin: Coordinates): DrivingRoute? = null
     override suspend fun update(installationId: String, technicianId: String, token: String?): Boolean = true
     override suspend fun send(operation: OutboxRow): SendOutcome = SendOutcome.Accepted(
         ServerStatus(
@@ -59,7 +63,7 @@ internal object LocalDemoGateway : SyncGateway, DeviceRegistration {
     override suspend fun pull(): List<ServerStatus> = emptyList()
 }
 
-internal class HttpSyncGateway(private val endpoint: String, private val files: EvidenceFiles) : SyncGateway, DeviceRegistration {
+internal class HttpSyncGateway(private val endpoint: String, private val files: EvidenceFiles) : SyncGateway, DeviceRegistration, RouteRepository {
     override val changes: Flow<Unit> = callbackFlow {
         val stream = connection("/events").apply {
             connectTimeout = 5_000
@@ -85,6 +89,30 @@ internal class HttpSyncGateway(private val endpoint: String, private val files: 
         delay(5_000)
         true
     }.flowOn(Dispatchers.IO)
+
+    override suspend fun drivingRoute(interventionId: String, origin: Coordinates): DrivingRoute? =
+        withContext(Dispatchers.IO) {
+            try {
+                val body = JSONObject()
+                    .put("interventionId", interventionId)
+                    .put("latitude", origin.latitude)
+                    .put("longitude", origin.longitude)
+                    .toString().toByteArray(Charsets.UTF_8)
+                val (code, response) = request("/route", body, "POST")
+                if (code != 200) return@withContext null
+                val route = JSONObject(response)
+                val encoded = route.getJSONArray("points")
+                val points = List(encoded.length()) { index ->
+                    val point = encoded.getJSONArray(index)
+                    Coordinates(point.getDouble(0), point.getDouble(1))
+                }
+                DrivingRoute(points, route.getInt("distanceMeters"), route.getLong("durationSeconds"))
+            } catch (_: IOException) {
+                null
+            } catch (_: JSONException) {
+                null
+            }
+        }
 
     override suspend fun update(installationId: String, technicianId: String, token: String?): Boolean =
         withContext(Dispatchers.IO) {

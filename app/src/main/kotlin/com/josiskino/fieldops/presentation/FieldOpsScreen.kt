@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -19,6 +20,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -41,6 +43,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.josiskino.fieldops.R
 import com.josiskino.fieldops.headingFont
+import com.josiskino.fieldops.domain.DrivingRoute
 import com.josiskino.fieldops.domain.InterventionEvidence
 import com.josiskino.fieldops.domain.Role
 import com.josiskino.fieldops.domain.SyncProgress
@@ -60,6 +63,7 @@ fun FieldOpsScreen(
 ) {
     var pane by rememberSaveable { mutableStateOf(WorkspacePane.OPERATIONS) }
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
+    var route by remember { mutableStateOf<DrivingRoute?>(null) }
     var reassignmentId by rememberSaveable { mutableStateOf<String?>(null) }
     var technicianId by rememberSaveable { mutableStateOf<String?>(null) }
     var mapSelectionId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -86,6 +90,7 @@ fun FieldOpsScreen(
         if (online) model.refresh()
         selectedId = null
         pane = WorkspacePane.MAP
+        route = null
         mapSelectionId = id
         onMapRequestHandled()
     }
@@ -163,7 +168,24 @@ fun FieldOpsScreen(
                 } else {
                     RoleSelector(state.role) { role ->
                         pane = WorkspacePane.OPERATIONS
+                        route = null
                         model.selectRole(role)
+                    }
+                    val currentRoute = route
+                    if (online && currentRoute != null && pane == WorkspacePane.MAP && state.role == Role.TECHNICIAN) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                stringResource(
+                                    R.string.route_summary, currentRoute.distanceMeters / 1000.0,
+                                    ((currentRoute.durationSeconds + 59) / 60).toInt(),
+                                ),
+                                modifier = Modifier.weight(1f),
+                            )
+                            TextButton(onClick = { route = null }) { Text(stringResource(R.string.clear_route)) }
+                        }
                     }
                     Box(Modifier.fillMaxWidth().weight(1f)) {
                         if (state.loading) {
@@ -178,7 +200,10 @@ fun FieldOpsScreen(
                                 WorkspacePane.MAP -> if (state.role == Role.MANAGER) {
                                 ManagerMap(state, now, online, { technicianId = it }, { mapSelectionId = it })
                             } else {
-                                InterventionsMap(state.visibleInterventions, online) { mapSelectionId = it }
+                                InterventionsMap(state.visibleInterventions, online, route) {
+                                    route = null
+                                    mapSelectionId = it
+                                }
                             }
                                 WorkspacePane.SYNC -> SyncQueue(state, syncProgress, model::sync, model::resolve)
                             }
@@ -218,6 +243,11 @@ fun FieldOpsScreen(
                 mapSelectionId = null
             },
             onStart = { model.start(mapSelection.id) },
+            loadRoute = { model.routeTo(mapSelection.id, it) },
+            onRoute = { result ->
+                route = result
+                mapSelectionId = null
+            },
         )
     }
 

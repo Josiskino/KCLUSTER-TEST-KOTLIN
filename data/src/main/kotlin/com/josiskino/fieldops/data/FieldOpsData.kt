@@ -11,6 +11,7 @@ import com.josiskino.fieldops.data.remote.HttpSyncGateway
 import com.josiskino.fieldops.data.remote.LocalDemoGateway
 import com.josiskino.fieldops.domain.DeviceRegistration
 import com.josiskino.fieldops.domain.OperationsRepository
+import com.josiskino.fieldops.domain.RouteRepository
 import com.josiskino.fieldops.domain.WorkspacePreferences
 import java.time.Clock
 
@@ -29,6 +30,7 @@ class FieldOpsData(
 
     private val localGateway = LocalDemoGateway
     private val httpGateway = serverUrl.takeIf { it.isNotBlank() }?.let { HttpSyncGateway(it, files) }
+    val routes: RouteRepository = httpGateway ?: localGateway
     val deviceRegistration: DeviceRegistration = httpGateway ?: localGateway
 
     val operations: OperationsRepository = RoomOperationsRepository(

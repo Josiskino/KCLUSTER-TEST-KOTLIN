@@ -2,13 +2,14 @@ import { createServer } from 'node:http';
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { createEvidenceStore, validClosure } from './evidence.mjs';
+import { googleRoutes, validRouteRequest } from './routes.mjs';
 import { assignmentEvents, createPushDispatch, firebaseSender } from './push.mjs';
 
 const technicianId = /^tech-[1-6]$/;
 const operationTypes = new Set(['START', 'COMPLETE', 'REASSIGN', 'ACCEPT']);
 const statuses = new Set(['SCHEDULED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED']);
 
-export function createDemoServer({ stateFile, sendPush } = {}) {
+export function createDemoServer({ stateFile, sendPush, route } = {}) {
   let data = stateFile && existsSync(stateFile)
     ? JSON.parse(readFileSync(stateFile, 'utf8'))
     : { interventions: {}, receipts: {} };
@@ -40,6 +41,17 @@ export function createDemoServer({ stateFile, sendPush } = {}) {
         return json(code, { error: 'evidence_rejected' });
       } catch {
         return json(500, { error: 'evidence_storage_failure' });
+      }
+    }
+    if (request.method === 'POST' && request.url === '/route') {
+      if (!route) return json(503, { error: 'routes_unconfigured' });
+      try {
+        const input = await readJson(request);
+        if (!validRouteRequest(input)) return json(400, { error: 'invalid_route' });
+        const result = await route(input);
+        return result ? json(200, result) : json(503, { error: 'route_unavailable' });
+      } catch (error) {
+        return json(error instanceof SyntaxError ? 400 : 502, { error: 'route_failed' });
       }
     }
     if (request.method === 'POST' && request.url === '/devices') {
@@ -186,7 +198,8 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const port = Number(process.env.FIELDOPS_PORT ?? 8787);
   const stateFile = process.env.FIELDOPS_STATE_FILE ?? 'backend/.fieldops-state.json';
   const sendPush = await firebaseSender(process.env.FIELDOPS_FIREBASE_PROJECT);
-  createDemoServer({ stateFile, sendPush }).listen(port, '127.0.0.1', () => {
+  const route = googleRoutes(process.env.FIELDOPS_ROUTES_API_KEY);
+  createDemoServer({ stateFile, sendPush, route }).listen(port, '127.0.0.1', () => {
     console.log('FieldOps demo server is listening on port ' + port);
   });
 }

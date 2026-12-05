@@ -4,6 +4,7 @@ import android.app.Application
 import com.josiskino.fieldops.data.FieldOpsData
 import com.josiskino.fieldops.domain.DeviceRegistration
 import com.josiskino.fieldops.domain.OperationsRepository
+import com.josiskino.fieldops.domain.RouteRepository
 import com.josiskino.fieldops.domain.WorkspacePreferences
 import com.josiskino.fieldops.sync.ConnectivityMonitor
 import com.josiskino.fieldops.sync.FieldOpsNotifications
@@ -24,6 +25,7 @@ class FieldOpsApplication : Application() {
             androidContext(this@FieldOpsApplication)
             modules(module {
                 single<OperationsRepository> { data.operations }
+                single<RouteRepository> { data.routes }
                 single<DeviceRegistration> { data.deviceRegistration }
                 single<WorkspacePreferences> { data.preferences }
                 single { scheduler }

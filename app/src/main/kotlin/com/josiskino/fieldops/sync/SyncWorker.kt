@@ -1,10 +1,12 @@
 package com.josiskino.fieldops.sync
 
 import android.content.Context
+import androidx.glance.appwidget.updateAll
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import com.josiskino.fieldops.domain.OperationsRepository
+import com.josiskino.fieldops.widget.FieldOpsWidget
 import org.koin.core.context.GlobalContext
 
 class SyncWorker(context: Context, parameters: WorkerParameters) : CoroutineWorker(context, parameters) {
@@ -26,6 +28,7 @@ class SyncWorker(context: Context, parameters: WorkerParameters) : CoroutineWork
             }
         }
         if (hasOperations) notifications.syncFinished(report)
+        FieldOpsWidget().updateAll(applicationContext)
         return if (report.retryable > 0) Result.retry() else Result.success()
     }
 }

@@ -28,6 +28,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.glance.appwidget.updateAll
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
@@ -42,6 +43,7 @@ import com.josiskino.fieldops.sync.EXTRA_MAP_INTERVENTION
 import com.josiskino.fieldops.sync.isDemoMissionId
 import com.josiskino.fieldops.sync.PushRegistrationWorker
 import com.josiskino.fieldops.sync.SyncScheduler
+import com.josiskino.fieldops.widget.FieldOpsWidget
 import java.util.Locale
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
@@ -61,6 +63,7 @@ class MainActivity : ComponentActivity() {
             initializer {
                 val dependencies = GlobalContext.get()
                 FieldOpsViewModel(
+                    dependencies.get(),
                     dependencies.get(),
                     dependencies.get(),
                     dependencies.get<ConnectivityMonitor>().connected,
@@ -89,6 +92,9 @@ class MainActivity : ComponentActivity() {
             val state by model.state.collectAsStateWithLifecycle()
             LaunchedEffect(state.technicianId, state.loading) {
                 if (!state.loading) PushRegistrationWorker.schedule(this@MainActivity)
+            }
+            LaunchedEffect(state.interventions, state.technicianId) {
+                if (!state.loading) FieldOpsWidget().updateAll(this@MainActivity)
             }
             val online by model.online.collectAsStateWithLifecycle()
             val error by model.error.collectAsStateWithLifecycle()

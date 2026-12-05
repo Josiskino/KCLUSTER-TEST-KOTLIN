@@ -41,10 +41,12 @@ import com.google.maps.android.compose.MapProperties
 import com.google.maps.android.compose.MapUiSettings
 import com.google.maps.android.compose.Marker
 import com.google.maps.android.compose.MarkerComposable
+import com.google.maps.android.compose.Polyline
 import com.google.maps.android.compose.rememberCameraPositionState
 import com.google.maps.android.compose.rememberUpdatedMarkerState
 import com.josiskino.fieldops.BuildConfig
 import com.josiskino.fieldops.R
+import com.josiskino.fieldops.domain.DrivingRoute
 import com.josiskino.fieldops.domain.Intervention
 import kotlinx.coroutines.delay
 
@@ -68,15 +70,20 @@ internal enum class PinTone(val hue: Float) {
 }
 
 @Composable
-internal fun InterventionsMap(items: List<Intervention>, online: Boolean, onSelect: (String) -> Unit) {
+internal fun InterventionsMap(
+    items: List<Intervention>,
+    online: Boolean,
+    route: DrivingRoute?,
+    onSelect: (String) -> Unit,
+) {
     val pins = items.map { job ->
         FieldMapPin(job.id, job.title, job.latitude, job.longitude, PinTone.valueOf(job.status.name)) { onSelect(job.id) }
     }
-    FieldMap(pins, online)
+    FieldMap(pins, online, route)
 }
 
 @Composable
-internal fun FieldMap(items: List<FieldMapPin>, online: Boolean) {
+internal fun FieldMap(items: List<FieldMapPin>, online: Boolean, route: DrivingRoute? = null) {
     if (items.isEmpty()) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Text(stringResource(R.string.empty_interventions))
@@ -84,17 +91,19 @@ internal fun FieldMap(items: List<FieldMapPin>, online: Boolean) {
         return
     }
     if (online && BuildConfig.GOOGLE_MAPS_CONFIGURED) {
-        OnlineMap(items)
+        OnlineMap(items, route)
     } else {
         OfflineMap(items)
     }
 }
 
 @Composable
-private fun OnlineMap(items: List<FieldMapPin>) {
+private fun OnlineMap(items: List<FieldMapPin>, route: DrivingRoute?) {
     val context = LocalContext.current
     val style = remember(context) { MapStyleOptions.loadRawResourceStyle(context, R.raw.field_ops_map_style) }
-    val points = items.map { LatLng(it.latitude, it.longitude) }
+    val routePoints = route?.points.orEmpty().map { LatLng(it.latitude, it.longitude) }
+    val points = routePoints.ifEmpty { items.map { LatLng(it.latitude, it.longitude) } }
+    val routeColor = MaterialTheme.colorScheme.primary
     val camera = rememberCameraPositionState {
         position = CameraPosition.fromLatLngZoom(points.first(), 13f)
     }
@@ -128,6 +137,7 @@ private fun OnlineMap(items: List<FieldMapPin>) {
         uiSettings = MapUiSettings(mapToolbarEnabled = false),
         onMapLoaded = { loaded = true },
     ) {
+        if (routePoints.isNotEmpty()) Polyline(points = routePoints, color = routeColor, width = 12f)
         items.forEach { pin ->
             key(pin.id) {
                 val marker = rememberUpdatedMarkerState(position = LatLng(pin.latitude, pin.longitude))

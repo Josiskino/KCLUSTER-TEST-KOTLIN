@@ -70,7 +70,7 @@
     <string name="filter_scheduled">Planifiées</string>
     <string name="filter_count">%1$s · %2$d</string>
     <string name="search_interventions">Client, référence, quartier</string>
-    <string name="open_google_directions">Itinéraire</string>
+    <string name="open_google_directions">Ouvrir Google Maps</string>
     <string name="view_intervention">Voir la fiche</string>
     <string name="directions_unavailable">Itinéraire indisponible</string>
     <string name="network_restored">Connexion rétablie</string>
@@ -111,4 +111,11 @@
     <string name="assignment_channel">Affectations des interventions</string>
     <string name="assignment_withdrawn">Intervention réaffectée</string>
     <string name="assignment_removed">Une intervention a été retirée de votre liste.</string>
+    <string name="widget_title">FieldOps · Ma journée</string>
+    <string name="widget_pending">En attente de synchronisation : %1$d</string>
+    <string name="widget_next">À venir</string>
+    <string name="plot_route">Tracer l’itinéraire</string>
+    <string name="route_loading">Calcul de l’itinéraire…</string>
+    <string name="route_summary">%1$.1f km · %2$d min</string>
+    <string name="clear_route">Effacer le trajet</string>
 </resources>
