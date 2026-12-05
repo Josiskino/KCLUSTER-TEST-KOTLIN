@@ -124,8 +124,9 @@ export function createDemoServer({ stateFile, sendPush, route } = {}) {
       const currentTechnician = current.technicianId ?? initialTechnician;
       const snapshot = current.technicianId ? current : { ...current, technicianId: currentTechnician };
       if (current.revision !== operation.baseRevision) return json(409, snapshot);
-      if (operation.type !== undefined && !operationTypes.has(operation.type)) {
-        return json(400, { error: 'invalid_operation_type' });
+      if (operation.type !== undefined &&
+          (!operationTypes.has(operation.type) || !technicianId.test(operation.previousTechnicianId))) {
+        return json(400, { error: 'invalid_operation_actor' });
       }
       if (operation.previousTechnicianId && currentTechnician !== operation.previousTechnicianId) {
         return json(409, snapshot);

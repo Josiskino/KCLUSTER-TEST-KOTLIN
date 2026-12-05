@@ -278,8 +278,17 @@ internal class RoomOperationsRepository(
                     sent++
                 }
                 is SendOutcome.Conflict -> {
-                    storeConflict(operation, result.status)
-                    conflicts++
+                    val owner = JSONObject(operation.payload).optString("previousTechnicianId")
+                    val matchingStart = operation.type == SyncOperationType.START.name &&
+                        result.status.status == InterventionStatus.IN_PROGRESS.name &&
+                        owner.isNotEmpty() && owner == result.status.technicianId
+                    if (matchingStart) {
+                        acknowledge(operation, result.status)
+                        sent++
+                    } else {
+                        storeConflict(operation, result.status)
+                        conflicts++
+                    }
                 }
                 SendOutcome.Rejected -> {
                     database.withTransaction {

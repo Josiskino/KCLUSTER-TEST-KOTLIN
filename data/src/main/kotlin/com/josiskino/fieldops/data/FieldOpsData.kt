@@ -14,6 +14,7 @@ import com.josiskino.fieldops.domain.OperationsRepository
 import com.josiskino.fieldops.domain.RouteRepository
 import com.josiskino.fieldops.domain.WorkspacePreferences
 import java.time.Clock
+import org.json.JSONObject
 
 class FieldOpsData(
     context: Context,
@@ -24,7 +25,9 @@ class FieldOpsData(
         context.applicationContext,
         FieldOpsDatabase::class.java,
         "fieldops.db",
-    ).addMigrations(OUTBOX_MIGRATION, EVIDENCE_MIGRATION, ASSIGNMENT_MIGRATION, ACCEPTANCE_MIGRATION).build()
+    ).addMigrations(
+        OUTBOX_MIGRATION, EVIDENCE_MIGRATION, ASSIGNMENT_MIGRATION, ACCEPTANCE_MIGRATION, LEGACY_OWNER_MIGRATION,
+    ).build()
 
     private val files = EvidenceFiles(context.filesDir.resolve("intervention-evidence"))
 
@@ -78,5 +81,30 @@ private val ASSIGNMENT_MIGRATION = object : Migration(3, 4) {
 private val ACCEPTANCE_MIGRATION = object : Migration(4, 5) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL("ALTER TABLE interventions ADD COLUMN acceptedAt INTEGER")
+    }
+}
+
+private val LEGACY_OWNER_MIGRATION = object : Migration(5, 6) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        val updates = buildList {
+            db.query(
+                """
+                SELECT outbox.id, outbox.payload, interventions.technicianId
+                FROM outbox JOIN interventions ON outbox.interventionId = interventions.id
+                WHERE outbox.type IN ('START', 'COMPLETE')
+                """.trimIndent(),
+            ).use { rows ->
+                while (rows.moveToNext()) {
+                    val payload = JSONObject(rows.getString(1))
+                    if (!payload.has("previousTechnicianId")) {
+                        payload.put("previousTechnicianId", rows.getString(2))
+                        add(rows.getString(0) to payload.toString())
+                    }
+                }
+            }
+        }
+        updates.forEach { (id, payload) ->
+            db.execSQL("UPDATE outbox SET payload = ? WHERE id = ?", arrayOf(payload, id))
+        }
     }
 }

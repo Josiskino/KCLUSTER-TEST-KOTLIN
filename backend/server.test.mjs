@@ -141,3 +141,28 @@ test('publishes committed revisions and targets both assignment notifications', 
     await reader.cancel();
   }
 });
+
+test('checks the technician on acceptance and preserves its independent timestamp', async (t) => {
+  const server = createDemoServer().listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => server.close());
+  const base = 'http://127.0.0.1:' + server.address().port;
+  const send = (command) => fetch(base + '/operations', { method: 'POST', body: JSON.stringify(command) });
+  const accept = {
+    id: 'job-1', type: 'ACCEPT', operationId: randomUUID(), previousStatus: 'SCHEDULED',
+    status: 'SCHEDULED', baseRevision: 0, updatedAt: Date.now(),
+  };
+  assert.equal((await send(accept)).status, 400);
+  assert.equal((await send({ ...accept, previousTechnicianId: 'tech-2' })).status, 409);
+  const accepted = await send({ ...accept, previousTechnicianId: 'tech-1' });
+  assert.equal(accepted.status, 200);
+  const receipt = await accepted.json();
+  assert.equal(receipt.status, 'SCHEDULED');
+  assert.ok(receipt.acceptedAt);
+  const started = await send({
+    ...accept, previousTechnicianId: 'tech-1', type: 'START', status: 'IN_PROGRESS',
+    operationId: randomUUID(), baseRevision: receipt.revision,
+  });
+  assert.equal(started.status, 200);
+  assert.equal((await started.json()).acceptedAt, receipt.acceptedAt);
+});
