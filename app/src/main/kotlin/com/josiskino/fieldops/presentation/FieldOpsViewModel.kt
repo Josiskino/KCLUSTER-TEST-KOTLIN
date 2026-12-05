@@ -12,7 +12,7 @@ import com.josiskino.fieldops.domain.SyncOperation
 import com.josiskino.fieldops.domain.Technician
 import com.josiskino.fieldops.domain.WorkspacePreferences
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
@@ -40,12 +40,11 @@ data class WorkspaceUiState(
 class FieldOpsViewModel(
     private val operations: OperationsRepository,
     private val preferences: WorkspacePreferences,
-    network: Flow<Boolean>,
+    val online: StateFlow<Boolean>,
     private val enqueueSync: () -> Unit,
 ) : ViewModel() {
     private val mutableError = MutableStateFlow(false)
     val error = mutableError.asStateFlow()
-    val online = network.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
     val state = combine(
         preferences.role, preferences.language, operations.interventions, operations.technicians, operations.outbox,
     ) { role, language, interventions, technicians, outbox ->

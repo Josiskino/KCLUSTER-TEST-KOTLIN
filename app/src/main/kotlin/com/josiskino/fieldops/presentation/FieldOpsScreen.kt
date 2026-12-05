@@ -2,16 +2,13 @@ package com.josiskino.fieldops.presentation
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -21,7 +18,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -108,36 +104,38 @@ fun FieldOpsScreen(state: WorkspaceUiState, online: Boolean, error: Boolean, mod
             }
         },
     ) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding)) {
-            if (selection != null) {
-                InterventionDetails(
-                    selection,
-                    canEdit = state.role == Role.TECHNICIAN,
-                    onStart = { model.start(selection.id) },
-                    onComplete = { model.complete(selection.id) },
-                )
-            } else {
-                RoleSelector(state.role) { role ->
-                    pane = WorkspacePane.OPERATIONS
-                    model.selectRole(role)
-                }
-                if (!online) OfflineBanner()
-                Box(Modifier.fillMaxWidth().weight(1f)) {
-                    if (state.loading) {
-                        CircularProgressIndicator(Modifier.align(Alignment.Center))
-                    } else {
-                        when (pane) {
-                            WorkspacePane.OPERATIONS -> if (state.role == Role.MANAGER) {
-                                ManagerOverview(state)
-                            } else {
-                                TechnicianInterventions(state.visibleInterventions, { selectedId = it }, { model.start(it) })
+        Box(Modifier.fillMaxSize().padding(padding)) {
+            Column(Modifier.fillMaxSize()) {
+                if (selection != null) {
+                    InterventionDetails(
+                        selection,
+                        canEdit = state.role == Role.TECHNICIAN,
+                        onStart = { model.start(selection.id) },
+                        onComplete = { model.complete(selection.id) },
+                    )
+                } else {
+                    RoleSelector(state.role) { role ->
+                        pane = WorkspacePane.OPERATIONS
+                        model.selectRole(role)
+                    }
+                    Box(Modifier.fillMaxWidth().weight(1f)) {
+                        if (state.loading) {
+                            CircularProgressIndicator(Modifier.align(Alignment.Center))
+                        } else {
+                            when (pane) {
+                                WorkspacePane.OPERATIONS -> if (state.role == Role.MANAGER) {
+                                    ManagerOverview(state)
+                                } else {
+                                    TechnicianInterventions(state.visibleInterventions, { selectedId = it }, { model.start(it) })
+                                }
+                                WorkspacePane.MAP -> InterventionsMap(state.visibleInterventions, online) { mapSelectionId = it }
+                                WorkspacePane.SYNC -> SyncQueue(state, model::sync, model::resolve)
                             }
-                            WorkspacePane.MAP -> InterventionsMap(state.visibleInterventions, online) { mapSelectionId = it }
-                            WorkspacePane.SYNC -> SyncQueue(state, model::sync, model::resolve)
                         }
                     }
                 }
             }
+            ConnectivityBanner(online)
         }
     }
 
@@ -157,23 +155,5 @@ fun FieldOpsScreen(state: WorkspaceUiState, online: Boolean, error: Boolean, mod
 
     if (showSettings) {
         WorkspaceSettings(state.language, model::selectLanguage, onDismiss = { showSettings = false })
-    }
-}
-
-@Composable
-private fun OfflineBanner() {
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        shape = MaterialTheme.shapes.medium,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
-    ) {
-        Row(
-            Modifier.padding(12.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(Icons.Default.Info, null)
-            Text(stringResource(R.string.offline), style = MaterialTheme.typography.bodySmall)
-        }
     }
 }

@@ -6,8 +6,9 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.getAndUpdate
 
-class ConnectivityMonitor(context: Context, onRestored: () -> Unit) {
+class ConnectivityMonitor(context: Context, private val onRestored: () -> Unit) {
     private val manager = requireNotNull(context.getSystemService(ConnectivityManager::class.java))
     private val mutableConnected = MutableStateFlow(hasInternet())
     val connected = mutableConnected.asStateFlow()
@@ -15,18 +16,20 @@ class ConnectivityMonitor(context: Context, onRestored: () -> Unit) {
     init {
         manager.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
             override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
-                val online = capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-                val wasOnline = mutableConnected.value
-                mutableConnected.value = online
-                if (online && !wasOnline) onRestored()
+                update(capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED))
             }
 
             override fun onLost(network: Network) {
-                mutableConnected.value = hasInternet()
+                update(hasInternet())
             }
         })
     }
 
+    private fun update(online: Boolean) {
+        val wasOnline = mutableConnected.getAndUpdate { online }
+        if (online && !wasOnline) onRestored()
+    }
+
     private fun hasInternet(): Boolean = manager.getNetworkCapabilities(manager.activeNetwork)
-        ?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+        ?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
 }

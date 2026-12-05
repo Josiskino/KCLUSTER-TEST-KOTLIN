@@ -73,4 +73,5 @@
     <string name="open_google_directions">Directions</string>
     <string name="view_intervention">View details</string>
     <string name="directions_unavailable">Directions unavailable</string>
+    <string name="network_restored">Connection restored</string>
 </resources>

@@ -73,4 +73,5 @@
     <string name="open_google_directions">Itinéraire</string>
     <string name="view_intervention">Voir la fiche</string>
     <string name="directions_unavailable">Itinéraire indisponible</string>
+    <string name="network_restored">Connexion rétablie</string>
 </resources>
