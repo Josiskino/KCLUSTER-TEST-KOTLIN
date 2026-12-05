@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -68,7 +69,11 @@ private val HOUR_HEIGHT = 92.dp
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun CalendarPane(interventions: List<Intervention>, onSelect: (String) -> Unit) {
+internal fun CalendarPane(
+    interventions: List<Intervention>,
+    onSelect: (String) -> Unit,
+    technicianNames: Map<String, String> = emptyMap(),
+) {
     val locale = LocalConfiguration.current.locales[0]
     val today = LocalDate.now(DOUALA)
     var selectedEpochDay by rememberSaveable { mutableStateOf(today.toEpochDay()) }
@@ -132,7 +137,7 @@ internal fun CalendarPane(interventions: List<Intervention>, onSelect: (String) 
                 )
             }
         } else {
-            DayTimeline(dayItems, Modifier.weight(1f), onSelect)
+            DayTimeline(dayItems, Modifier.weight(1f), technicianNames, onSelect)
         }
     }
 
@@ -234,14 +239,15 @@ private fun WeekStrip(
 }
 
 @Composable
-private fun DayTimeline(items: List<Intervention>, modifier: Modifier, onSelect: (String) -> Unit) {
+private fun DayTimeline(items: List<Intervention>, modifier: Modifier, technicianNames: Map<String, String>, onSelect: (String) -> Unit) {
     val state = rememberLazyListState()
     val firstHour = items.first().scheduledAt.atZone(DOUALA).hour
     LaunchedEffect(items.first().id) { state.scrollToItem((firstHour - 1).coerceAtLeast(0)) }
     LazyColumn(modifier.padding(horizontal = 16.dp), state = state) {
         items((0..23).toList(), key = { it }) { hour ->
             val slot = items.filter { it.scheduledAt.atZone(DOUALA).hour == hour }
-            Row(Modifier.fillMaxWidth().height(HOUR_HEIGHT)) {
+            // Several missions in the same hour stack vertically and the hour grows to fit them.
+            Row(Modifier.fillMaxWidth().heightIn(min = HOUR_HEIGHT)) {
                 Text(
                     "%02d:00".format(hour),
                     Modifier.width(50.dp),
@@ -250,9 +256,14 @@ private fun DayTimeline(items: List<Intervention>, modifier: Modifier, onSelect:
                 )
                 Column(Modifier.weight(1f)) {
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    Row(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                    Column(
+                        Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
                         slot.forEach { intervention ->
-                            AgendaCard(intervention, Modifier.weight(1f).padding(end = 4.dp)) { onSelect(intervention.id) }
+                            AgendaCard(intervention, technicianNames[intervention.technicianId], Modifier.fillMaxWidth()) {
+                                onSelect(intervention.id)
+                            }
                         }
                     }
                 }
@@ -263,13 +274,13 @@ private fun DayTimeline(items: List<Intervention>, modifier: Modifier, onSelect:
 }
 
 @Composable
-private fun AgendaCard(intervention: Intervention, modifier: Modifier, onClick: () -> Unit) {
+private fun AgendaCard(intervention: Intervention, technician: String?, modifier: Modifier, onClick: () -> Unit) {
     val tone = intervention.status.tone()
     val start = intervention.scheduledAt.atZone(DOUALA)
     val end = start.plus(Duration.ofMinutes(SLOT_MINUTES))
     val time = DateTimeFormatter.ofPattern("HH:mm")
     val shape = RoundedCornerShape(6.dp)
-    Row(modifier.height(72.dp).clip(shape).clickable(onClick = onClick)) {
+    Row(modifier.height(IntrinsicSize.Min).heightIn(min = 72.dp).clip(shape).clickable(onClick = onClick)) {
         Box(Modifier.width(4.dp).fillMaxHeight().background(tone))
         Column(
             Modifier.weight(1f).fillMaxHeight().background(tone.copy(alpha = 0.12f)).padding(8.dp),
@@ -277,7 +288,10 @@ private fun AgendaCard(intervention: Intervention, modifier: Modifier, onClick: 
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 Icon(painterResource(R.drawable.ic_schedule), null, Modifier.size(12.dp), tint = MaterialTheme.colorScheme.onSurface)
-                Text("${start.format(time)}-${end.format(time)}", fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                Text("${start.format(time)}-${end.format(time)}", fontSize = 11.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+                if (technician != null) {
+                    Text(technician, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
             Text(
                 intervention.displayTitle,

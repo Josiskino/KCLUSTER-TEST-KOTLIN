@@ -1,5 +1,12 @@
 package com.josiskino.fieldops.presentation
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.tween
+import com.google.maps.android.compose.Circle
+import com.google.maps.android.compose.GoogleMapComposable
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -102,7 +109,7 @@ internal fun InterventionsMap(
 }
 
 @Composable
-internal fun FieldMap(items: List<FieldMapPin>, online: Boolean, route: DrivingRoute? = null) {
+internal fun FieldMap(items: List<FieldMapPin>, online: Boolean, route: DrivingRoute? = null, pulse: FieldMapPin? = null) {
     if (items.isEmpty()) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Text(stringResource(R.string.empty_interventions))
@@ -110,14 +117,14 @@ internal fun FieldMap(items: List<FieldMapPin>, online: Boolean, route: DrivingR
         return
     }
     if (online && BuildConfig.GOOGLE_MAPS_CONFIGURED) {
-        OnlineMap(items, route)
+        OnlineMap(items, route, pulse)
     } else {
         OfflineMap(items)
     }
 }
 
 @Composable
-private fun OnlineMap(items: List<FieldMapPin>, route: DrivingRoute?) {
+private fun OnlineMap(items: List<FieldMapPin>, route: DrivingRoute?, pulse: FieldMapPin?) {
     val context = LocalContext.current
     val style = remember(context) { MapStyleOptions.loadRawResourceStyle(context, R.raw.field_ops_map_style) }
     val routePoints = route?.points.orEmpty().map { LatLng(it.latitude, it.longitude) }
@@ -157,6 +164,7 @@ private fun OnlineMap(items: List<FieldMapPin>, route: DrivingRoute?) {
         onMapLoaded = { loaded = true },
     ) {
         if (routePoints.isNotEmpty()) Polyline(points = routePoints, color = routeColor, width = 12f)
+        if (pulse != null) RadarPulse(LatLng(pulse.latitude, pulse.longitude), routeColor)
         items.forEach { pin ->
             key(pin.id) {
                 val marker = rememberUpdatedMarkerState(position = LatLng(pin.latitude, pin.longitude))
@@ -304,6 +312,47 @@ private fun StatusLegend(modifier: Modifier = Modifier) {
                     Text(stringResource(status.label()), style = MaterialTheme.typography.labelSmall)
                 }
             }
+        }
+    }
+}
+
+/**
+ * Radar rings behind a located technician: two quick pulses then a slow one, repeated.
+ * Drawn as map circles so they keep animating, unlike a marker snapshot.
+ */
+@Composable
+@GoogleMapComposable
+private fun RadarPulse(center: LatLng, color: Color) {
+    val rings = remember(center) { List(2) { Animatable(0f) } }
+    LaunchedEffect(center) {
+        val rhythm = listOf(650, 650, 1500)
+        while (true) {
+            for (duration in rhythm) {
+                coroutineScope {
+                    rings.forEachIndexed { index, ring ->
+                        launch {
+                            delay(index * duration / 3L)
+                            ring.snapTo(0f)
+                            ring.animateTo(1f, tween(duration, easing = LinearOutSlowInEasing))
+                            ring.snapTo(0f)
+                        }
+                    }
+                }
+                delay(if (duration > 1000) 700L else 60L)
+            }
+        }
+    }
+    rings.forEach { ring ->
+        val progress = ring.value
+        if (progress > 0f) {
+            Circle(
+                center = center,
+                radius = 30.0 + 330.0 * progress,
+                fillColor = color.copy(alpha = 0.22f * (1f - progress)),
+                strokeColor = color.copy(alpha = 0.55f * (1f - progress)),
+                strokeWidth = 4f,
+                zIndex = 0f,
+            )
         }
     }
 }

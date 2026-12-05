@@ -5,10 +5,24 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.pm.PackageManager
 import android.os.Build
+import android.util.Log
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
+import kotlinx.coroutines.launch
+import java.text.Normalizer
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.material3.IconButton
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -40,16 +54,13 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -60,6 +71,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role as AccessibilityRole
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.google.firebase.FirebaseApp
@@ -70,7 +82,6 @@ import com.josiskino.fieldops.domain.InterventionMetrics
 import com.josiskino.fieldops.domain.InterventionStatus
 import com.josiskino.fieldops.domain.Language
 import com.josiskino.fieldops.domain.Role
-import com.josiskino.fieldops.domain.Technician
 import com.josiskino.fieldops.domain.isOverdue
 import com.josiskino.fieldops.sync.PushRegistrationWorker
 import java.time.Instant
@@ -157,6 +168,8 @@ private fun SettingsHome(
             loadingToken = false
             if (task.isSuccessful) {
                 token = task.result
+                // Debug builds print the token so a test push can target this device.
+                if (BuildConfig.DEBUG) Log.d("FieldOpsPush", "FCM token: ${task.result}")
                 if (thenCopy) copyToken(task.result)
             } else tokenError = true
         }
@@ -215,15 +228,11 @@ private fun SettingsHome(
                         )
                     }
                 }
-                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                    Role.entries.forEachIndexed { index, option ->
-                        SegmentedButton(
-                            selected = state.role == option,
-                            onClick = { if (state.role != option) selectRole(option) },
-                            shape = SegmentedButtonDefaults.itemShape(index, Role.entries.size),
-                        ) { Text(stringResource(option.label())) }
-                    }
-                }
+                SegmentedTabs(
+                    labels = Role.entries.map { stringResource(it.label()) },
+                    selectedIndex = state.role.ordinal,
+                    onSelected = { index -> Role.entries[index].takeIf { it != state.role }?.let(selectRole) },
+                )
             }
         }
 
@@ -306,6 +315,8 @@ private fun SettingsHome(
     }
 }
 
+/** Contact-book style team list: search, alphabetical sections and an A to Z index. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun TeamList(
     state: WorkspaceUiState,
@@ -313,48 +324,147 @@ private fun TeamList(
     onDetails: (String) -> Unit,
     onLocate: (String) -> Unit,
 ) {
-    LazyColumn(
-        Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 32.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        items(state.technicians, key = { it.id }) { technician ->
-            val assigned = state.interventions.filter { it.technicianId == technician.id }
-            val metrics = InterventionMetrics.from(assigned)
-            val overdue = assigned.count { it.isOverdue(now) }
-            Card(
-                onClick = { onDetails(technician.id) },
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                shape = RoundedCornerShape(12.dp),
-            ) {
-                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        TechnicianInitials(technician.name)
-                        Column(Modifier.weight(1f)) {
-                            Text(technician.name, fontWeight = FontWeight.SemiBold)
-                            Text(
-                                stringResource(R.string.technician_stats, technician.zone, metrics.completed, metrics.eligible),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        if (overdue > 0) StatusPill(stringResource(R.string.overdue_badge, overdue), overdueTone())
-                        else StatusPill(stringResource(R.string.on_track), InterventionStatus.COMPLETED.tone())
+    var query by rememberSaveable { mutableStateOf("") }
+    val search = query.trim()
+    val sections = remember(state.technicians, search) {
+        state.technicians
+            .filter { search.isEmpty() || it.name.contains(search, ignoreCase = true) || it.zone.contains(search, ignoreCase = true) }
+            .sortedBy { it.name.indexKey() }
+            .groupBy { it.name.indexKey().firstOrNull()?.takeIf(Char::isLetter) ?: '#' }
+            .toSortedMap()
+    }
+    // Position of each letter header in the lazy list, for the index.
+    val headerIndex = remember(sections) {
+        var position = 0
+        sections.mapValues { (_, members) -> position.also { position += members.size + 1 } }
+    }
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+
+    Column(Modifier.fillMaxSize()) {
+        SearchField(
+            query, { query = it }, stringResource(R.string.search_team),
+            Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 8.dp),
+        )
+        if (sections.isEmpty()) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text(stringResource(R.string.no_results), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            return@Column
+        }
+        Row(Modifier.fillMaxSize()) {
+            LazyColumn(Modifier.weight(1f), state = listState, contentPadding = PaddingValues(bottom = 32.dp)) {
+                sections.forEach { (letter, members) ->
+                    stickyHeader(key = "header-$letter") {
+                        Text(
+                            letter.toString(),
+                            Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background)
+                                .padding(start = 20.dp, top = 10.dp, bottom = 4.dp),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = { onDetails(technician.id) }, modifier = Modifier.weight(1f)) {
-                            Text(stringResource(R.string.interventions))
+                    items(members, key = { it.id }) { technician ->
+                        val assigned = state.interventions.filter { it.technicianId == technician.id }
+                        val metrics = InterventionMetrics.from(assigned)
+                        val overdue = assigned.count { it.isOverdue(now) }
+                        Row(
+                            Modifier.fillMaxWidth().clickable { onDetails(technician.id) }
+                                .padding(start = 16.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            TechnicianInitials(technician.name, size = 44)
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                // The status badge sits on the name line, like a tag next to a contact.
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text(
+                                        technician.name,
+                                        Modifier.weight(1f, fill = false),
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    if (overdue > 0) StatusPill(stringResource(R.string.overdue_badge, overdue), overdueTone(), compact = true)
+                                    else StatusPill(stringResource(R.string.on_track), InterventionStatus.COMPLETED.tone(), compact = true)
+                                }
+                                Text(
+                                    stringResource(R.string.technician_stats, technician.zone, metrics.completed, metrics.eligible),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            IconButton(onClick = { onLocate(technician.id) }) {
+                                Icon(Icons.Default.LocationOn, stringResource(R.string.locate), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
                         }
-                        OutlinedButton(onClick = { onLocate(technician.id) }, modifier = Modifier.weight(1f)) {
-                            Icon(Icons.Default.LocationOn, null, Modifier.size(18.dp))
-                            Text(stringResource(R.string.locate), Modifier.padding(start = 6.dp))
-                        }
+                        HorizontalDivider(Modifier.padding(start = 72.dp), color = MaterialTheme.colorScheme.outlineVariant)
                     }
                 }
             }
+            AlphabetIndex(
+                available = sections.keys,
+                onLetter = { letter ->
+                    // Jump to the letter, or the next one that has people.
+                    val target = sections.keys.firstOrNull { it >= letter } ?: sections.keys.last()
+                    headerIndex[target]?.let { scope.launch { listState.scrollToItem(it) } }
+                },
+            )
         }
     }
 }
+
+@Composable
+private fun AlphabetIndex(available: Set<Char>, onLetter: (Char) -> Unit) {
+    val letters = ('A'..'Z').toList()
+    var active by remember { mutableStateOf<Char?>(null) }
+    val colors = MaterialTheme.colorScheme
+    fun pick(y: Float, height: Int) {
+        val index = (y / height * letters.size).toInt().coerceIn(0, letters.lastIndex)
+        val letter = letters[index]
+        if (letter != active) {
+            active = letter
+            onLetter(letter)
+        }
+    }
+    Column(
+        Modifier.fillMaxHeight().width(28.dp).padding(vertical = 8.dp)
+            .pointerInput(Unit) {
+                detectTapGestures(onPress = { offset ->
+                    pick(offset.y, size.height)
+                    tryAwaitRelease()
+                    active = null
+                })
+            }
+            .pointerInput(Unit) {
+                detectVerticalDragGestures(
+                    onDragEnd = { active = null },
+                    onDragCancel = { active = null },
+                ) { change, _ -> pick(change.position.y, size.height) }
+            },
+        verticalArrangement = Arrangement.SpaceEvenly,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        letters.forEach { letter ->
+            val enabled = letter in available
+            Text(
+                letter.toString(),
+                fontSize = 11.sp,
+                fontWeight = if (enabled) FontWeight.Bold else FontWeight.Normal,
+                color = when {
+                    letter == active -> colors.primary
+                    enabled -> colors.onSurface
+                    else -> colors.onSurfaceVariant.copy(alpha = 0.45f)
+                },
+            )
+        }
+    }
+}
+
+/** Sort and index key without accents, so "Émile" files under E. */
+private fun String.indexKey(): String =
+    Normalizer.normalize(trim(), Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "").uppercase()
 
 @Composable
 private fun <T> ChoiceList(

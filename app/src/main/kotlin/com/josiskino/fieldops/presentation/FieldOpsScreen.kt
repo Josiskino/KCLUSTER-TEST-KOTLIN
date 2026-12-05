@@ -1,6 +1,7 @@
 package com.josiskino.fieldops.presentation
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
@@ -62,6 +63,9 @@ fun FieldOpsScreen(
     model: FieldOpsViewModel,
     mapInterventionId: String? = null,
     onMapRequestHandled: () -> Unit = {},
+    openInterventionId: String? = null,
+    routeInterventionId: String? = null,
+    openPane: String? = null,
 ) {
     var pane by rememberSaveable { mutableStateOf(WorkspacePane.OPERATIONS) }
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -102,6 +106,36 @@ fun FieldOpsScreen(
 
     val inSettingsPage = selectedId == null && routeTargetId == null &&
         pane == WorkspacePane.SETTINGS && settingsRoute != SettingsRoute.MAIN
+    // A notification or widget can open a mission directly in the technician workspace.
+    LaunchedEffect(openInterventionId, state.loading, state.role) {
+        val id = openInterventionId ?: return@LaunchedEffect
+        if (state.loading) return@LaunchedEffect
+        if (state.role != Role.TECHNICIAN) {
+            model.selectRole(Role.TECHNICIAN)
+            return@LaunchedEffect
+        }
+        routeTargetId = null
+        pane = WorkspacePane.OPERATIONS
+        selectedId = id
+        onMapRequestHandled()
+    }
+
+    // Widgets open the route screen or a tab directly.
+    LaunchedEffect(routeInterventionId, openPane, state.loading, state.role) {
+        if (state.loading || (routeInterventionId == null && openPane == null)) return@LaunchedEffect
+        if (state.role != Role.TECHNICIAN) {
+            model.selectRole(Role.TECHNICIAN)
+            return@LaunchedEffect
+        }
+        selectedId = null
+        routeTargetId = routeInterventionId
+        pane = when (openPane) {
+            "sync" -> WorkspacePane.SYNC
+            else -> WorkspacePane.OPERATIONS
+        }
+        onMapRequestHandled()
+    }
+
     BackHandler(routeTargetId != null || selectedId != null || inSettingsPage) {
         when {
             routeTargetId != null -> routeTargetId = null
@@ -181,7 +215,8 @@ fun FieldOpsScreen(
             )
         },
         bottomBar = {
-            if (selection == null && routeTarget == null) {
+            // Settings sub-pages open as their own page, outside the tab navigation.
+            if (selection == null && routeTarget == null && !inSettingsPage) {
                 WorkspaceTabs(pane, state.role) {
                     if (it == WorkspacePane.SETTINGS && pane == WorkspacePane.SETTINGS) settingsRoute = SettingsRoute.MAIN
                     pane = it
@@ -220,22 +255,30 @@ fun FieldOpsScreen(
                         if (state.loading) {
                             CircularProgressIndicator(Modifier.align(Alignment.Center))
                         } else {
-                            when (pane) {
+                            // The map stays composed under the other tabs so tiles are ready before it is opened.
+                            if (state.role == Role.MANAGER) {
+                                ManagerMap(
+                                    state, now, online, { technicianId = it }, { mapSelectionId = it },
+                                    focusedTechnicianId = focusedTechnicianId,
+                                    onClearFocus = { focusedTechnicianId = null },
+                                )
+                            } else {
+                                InterventionsMap(state.visibleInterventions, online, null) { mapSelectionId = it }
+                            }
+                            if (pane != WorkspacePane.MAP) Box(
+                                Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
+                            ) { when (pane) {
                                 WorkspacePane.OPERATIONS -> if (state.role == Role.MANAGER) {
                                     ManagerOverview(state, now, { technicianId = it }, { pane = WorkspacePane.SYNC })
                                 } else {
                                     TechnicianInterventions(state.visibleInterventions, { selectedId = it }, { model.start(it) })
                                 }
-                                WorkspacePane.MAP -> if (state.role == Role.MANAGER) {
-                                    ManagerMap(
-                                        state, now, online, { technicianId = it }, { mapSelectionId = it },
-                                        focusedTechnicianId = focusedTechnicianId,
-                                        onClearFocus = { focusedTechnicianId = null },
-                                    )
-                                } else {
-                                    InterventionsMap(state.visibleInterventions, online, null) { mapSelectionId = it }
-                                }
-                                WorkspacePane.CALENDAR -> CalendarPane(state.visibleInterventions) { selectedId = it }
+                                WorkspacePane.MAP -> Unit
+                                WorkspacePane.CALENDAR -> CalendarPane(
+                                    state.visibleInterventions,
+                                    onSelect = { selectedId = it },
+                                    technicianNames = if (state.role == Role.MANAGER) state.technicians.associate { it.id to it.name } else emptyMap(),
+                                )
                                 WorkspacePane.SYNC -> SyncQueue(state, online, syncProgress, model::sync, model::resolve)
                                 WorkspacePane.SETTINGS -> SettingsPage(
                                     state = state,
@@ -248,10 +291,11 @@ fun FieldOpsScreen(
                                     onTechnicianDetails = { technicianId = it },
                                     onLocateTechnician = {
                                         focusedTechnicianId = it
+                                        settingsRoute = SettingsRoute.MAIN
                                         pane = WorkspacePane.MAP
                                     },
                                 )
-                            }
+                            } }
                         }
                     }
                 }

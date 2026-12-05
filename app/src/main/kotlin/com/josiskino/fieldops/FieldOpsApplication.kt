@@ -1,6 +1,7 @@
 package com.josiskino.fieldops
 
 import android.app.Application
+import com.google.android.gms.maps.MapsInitializer
 import android.content.Context
 import android.content.pm.PackageManager
 import java.security.MessageDigest
@@ -40,6 +41,8 @@ class FieldOpsApplication : Application() {
             })
         }
 
+        // Warm up the Maps SDK at launch so the first map opens without a blank pause.
+        MapsInitializer.initialize(this, MapsInitializer.Renderer.LATEST) {}
         FieldOpsNotifications(this).createChannels()
         PushRegistrationWorker.schedule(this)
         scheduler.request()

@@ -27,9 +27,7 @@
     <string name="instructions">Consignes</string>
     <string name="operations_overview">Synthèse des opérations</string>
     <string name="completion">Taux de réalisation</string>
-    <string name="completion_summary">%1$d sur %2$d interventions éligibles</string>
     <string name="percent">%1$d %%</string>
-    <string name="pending_count">En attente</string>
     <string name="error_count">En erreur</string>
     <string name="status_breakdown">Répartition par statut</string>
     <string name="by_technician">Par technicien</string>
@@ -101,8 +99,6 @@
     <string name="assignment_withdrawn">Intervention réaffectée</string>
     <string name="assignment_removed">Une intervention a été retirée de votre liste.</string>
     <string name="widget_title">FieldOps · Ma journée</string>
-    <string name="widget_pending">En attente de synchronisation : %1$d</string>
-    <string name="widget_next">À venir</string>
     <string name="route_loading">Calcul de l’itinéraire…</string>
     <string name="route_summary">%1$.1f km · %2$d min</string>
     <string name="seed_job_inverter">Maintenance de l’onduleur</string>
@@ -171,4 +167,31 @@
     <string name="supervision_subtitle">Supervision des équipes</string>
     <string name="copy_fcm_token">Jeton FCM de test</string>
     <string name="push_subtitle">Affectations et alertes urgentes</string>
+    <string name="pending_sync">En attente de synchro</string>
+    <string name="completion_short">%1$d terminées sur %2$d</string>
+    <string name="clear_search">Effacer la recherche</string>
+    <string name="search_team">Technicien ou quartier</string>
+    <string name="no_results">Aucun résultat</string>
+    <string name="urgent_title">Nouvelle intervention urgente assignée</string>
+    <string name="urgent_body">%1$s · %2$s · %3$s, %4$s. Intervention avant %5$s.</string>
+    <string name="accept_short">Accepter</string>
+    <string name="widget_next_mission">Prochaine intervention</string>
+    <string name="widget_day_done">Plus d’intervention aujourd’hui</string>
+    <string name="widget_open_list">Ouvrir la liste</string>
+    <string name="widget_urgent_label">URGENT</string>
+    <string name="widget_no_urgent">Aucune intervention urgente</string>
+    <string name="widget_deadline">%1$s · avant %2$s</string>
+    <string name="widget_to_sync">À SYNCHRONISER</string>
+    <string name="widget_updated_at">Mis à jour à %1$s</string>
+    <string name="widget_never_synced">Pas encore synchronisé</string>
+    <string name="widget_synced_now">Synchro à l’instant</string>
+    <string name="widget_synced_ago">Synchro il y a %1$d min</string>
+    <string name="widget_urgent_title">FieldOps · Urgent</string>
+    <string name="widget_sync_title">FieldOps · À synchroniser</string>
+    <plurals name="widget_pending_changes">
+        <item quantity="one">%1$d changement en attente</item>
+        <item quantity="many">%1$d changements en attente</item>
+        <item quantity="other">%1$d changements en attente</item>
+    </plurals>
+    <string name="widget_header">Ma journée</string>
 </resources>

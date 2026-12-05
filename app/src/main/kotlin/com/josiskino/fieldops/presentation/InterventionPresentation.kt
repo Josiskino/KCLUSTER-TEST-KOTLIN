@@ -164,7 +164,7 @@ internal fun InterventionStatus.isOpen() =
     this == InterventionStatus.SCHEDULED || this == InterventionStatus.IN_PROGRESS
 
 @Composable
-internal fun StatusPill(label: String, tint: Color, icon: ImageVector? = null) {
+internal fun StatusPill(label: String, tint: Color, icon: ImageVector? = null, compact: Boolean = false) {
     Surface(
         shape = RoundedCornerShape(4.dp),
         color = tint.copy(alpha = 0.08f),
@@ -172,12 +172,16 @@ internal fun StatusPill(label: String, tint: Color, icon: ImageVector? = null) {
         border = BorderStroke(1.dp, tint.copy(alpha = 0.45f)),
     ) {
         Row(
-            Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+            Modifier.padding(horizontal = if (compact) 6.dp else 8.dp, vertical = if (compact) 1.dp else 3.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             if (icon != null) Icon(icon, contentDescription = null, modifier = Modifier.size(14.dp))
-            Text(label, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+            Text(
+                label,
+                style = if (compact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
         }
     }
 }

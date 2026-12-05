@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -13,26 +12,22 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.ui.Alignment
+import androidx.compose.material3.TextButton
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Row
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.Icons
-import androidx.compose.material3.Icon
-import androidx.compose.material3.InputChip
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -90,39 +85,40 @@ internal fun ManagerMap(
         }
     }
     Column(Modifier.fillMaxSize()) {
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
-            ManagerMapView.entries.forEachIndexed { index, entry ->
-                SegmentedButton(
-                    selected = view == entry,
-                    onClick = {
-                        view = entry
-                        if (focused != null) onClearFocus()
-                    },
-                    shape = SegmentedButtonDefaults.itemShape(index, ManagerMapView.entries.size),
-                ) { Text(stringResource(entry.label)) }
-            }
-        }
+        SegmentedTabs(
+            labels = ManagerMapView.entries.map { stringResource(it.label) },
+            selectedIndex = view.ordinal,
+            onSelected = {
+                view = ManagerMapView.entries[it]
+                if (focused != null) onClearFocus()
+            },
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
+        )
         if (focused != null && view == ManagerMapView.TECHNICIANS) {
-            Row(Modifier.padding(horizontal = 16.dp)) {
-                InputChip(
-                    selected = true,
-                    onClick = onClearFocus,
-                    label = { Text(focused.name) },
-                    trailingIcon = { Icon(Icons.Default.Close, stringResource(R.string.show_all), Modifier.size(18.dp)) },
-                )
+            Row(
+                Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(focused.name, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                TextButton(onClick = onClearFocus) { Text(stringResource(R.string.show_all)) }
             }
         }
         if (view == ManagerMapView.INTERVENTIONS) {
-            FlowRow(
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                ManagerMapFilter.entries.forEach { entry ->
-                    FilterChip(filter == entry, { filter = entry }, label = { Text(stringResource(entry.label)) })
-                }
-            }
+            SegmentedTabs(
+                labels = ManagerMapFilter.entries.map { stringResource(it.label) },
+                selectedIndex = filter.ordinal,
+                onSelected = { filter = ManagerMapFilter.entries[it] },
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            )
+        } else if (focused == null) {
+            Spacer(Modifier.height(8.dp))
         }
-        Box(Modifier.weight(1f)) { FieldMap(pins, online) }
+        Box(Modifier.weight(1f)) {
+            FieldMap(
+                pins, online,
+                pulse = if (view == ManagerMapView.TECHNICIANS) pins.firstOrNull { it.id == focused?.id } else null,
+            )
+        }
     }
 
     val selectedZone = zone

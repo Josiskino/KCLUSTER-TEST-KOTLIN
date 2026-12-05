@@ -4,6 +4,9 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -58,26 +61,18 @@ internal fun ManagerOverview(
     ) {
         item { SectionHeading(stringResource(R.string.operations_overview)) }
         item {
-            MetricCard {
-                Text(stringResource(R.string.completion), style = MaterialTheme.typography.titleMedium)
-                Box(contentAlignment = Alignment.Center, modifier = Modifier.size(110.dp)) {
-                    CircularProgressIndicator(progress = { animatedCompletion }, modifier = Modifier.fillMaxSize())
-                    Text(
-                        stringResource(R.string.percent, (metrics.completion * 100).roundToInt()),
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.SemiBold,
+            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                CompletionCard(metrics.completion, animatedCompletion, metrics.completed, metrics.eligible, Modifier.weight(1f).fillMaxHeight())
+                Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    CountTile(
+                        stringResource(R.string.pending_sync), metrics.pending, MaterialTheme.colorScheme.primary,
+                        Modifier.weight(1f),
+                    )
+                    CountTile(
+                        stringResource(R.string.error_count), metrics.errors, MaterialTheme.colorScheme.error,
+                        Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).clickable(onClick = onSync),
                     )
                 }
-                Text(stringResource(R.string.completion_summary, metrics.completed, metrics.eligible))
-            }
-        }
-        item {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                MetricTile(stringResource(R.string.pending_count), metrics.pending, Modifier.weight(1f))
-                MetricTile(
-                    stringResource(R.string.error_count), metrics.errors,
-                    Modifier.weight(1f).clickable(onClick = onSync), error = metrics.errors > 0,
-                )
             }
         }
         item {
@@ -149,14 +144,61 @@ internal fun ManagerOverview(
     }
 }
 
+/** Dark navy card with the completion ring, as on the supervision mock-up. */
 @Composable
-private fun MetricTile(label: String, count: Int, modifier: Modifier, error: Boolean = false) = MetricCard(modifier) {
-    Text(
-        count.toString(),
-        color = if (error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
-        style = MaterialTheme.typography.headlineSmall,
-    )
-    Text(label, style = MaterialTheme.typography.bodyMedium)
+private fun CompletionCard(completion: Float, animated: Float, completed: Int, eligible: Int, modifier: Modifier) {
+    val navy = Color(0xFF1C2A4D)
+    val ring = Color(0xFF7DD3A8)
+    Card(
+        modifier = modifier,
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = navy, contentColor = Color.White),
+    ) {
+        Column(
+            Modifier.fillMaxWidth().padding(vertical = 18.dp, horizontal = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Text(stringResource(R.string.completion), color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.titleSmall)
+            Box(contentAlignment = Alignment.Center, modifier = Modifier.size(118.dp)) {
+                CircularProgressIndicator(
+                    progress = { animated },
+                    modifier = Modifier.fillMaxSize(),
+                    color = ring,
+                    trackColor = Color.White.copy(alpha = 0.14f),
+                    strokeWidth = 12.dp,
+                    strokeCap = StrokeCap.Round,
+                    gapSize = 0.dp,
+                )
+                Text(
+                    stringResource(R.string.percent, (completion * 100).roundToInt()),
+                    color = Color.White,
+                    fontSize = 28.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+            Text(
+                stringResource(R.string.completion_short, completed, eligible),
+                color = Color.White.copy(alpha = 0.85f),
+                style = MaterialTheme.typography.bodyMedium,
+                textAlign = TextAlign.Center,
+            )
+        }
+    }
+}
+
+@Composable
+private fun CountTile(label: String, count: Int, tone: Color, modifier: Modifier) {
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+    ) {
+        Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.SpaceBetween) {
+            Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(count.toString(), color = tone, fontSize = 34.sp, fontWeight = FontWeight.SemiBold)
+        }
+    }
 }
 
 @Composable
