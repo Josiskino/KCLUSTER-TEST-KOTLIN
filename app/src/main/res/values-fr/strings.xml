@@ -104,4 +104,11 @@
     <string name="open_assignments">Interventions ouvertes : %1$d</string>
     <string name="confirm_reassignment">Réaffecter l’intervention</string>
     <string name="server_assigned_technician">Affectation serveur : %1$s</string>
+    <string name="disable_push">Désactiver les notifications push</string>
+    <string name="accept_intervention">Accepter</string>
+    <string name="assignment_accepted">Affectation acceptée</string>
+    <string name="view_on_map">Voir sur la carte</string>
+    <string name="assignment_channel">Affectations des interventions</string>
+    <string name="assignment_withdrawn">Intervention réaffectée</string>
+    <string name="assignment_removed">Une intervention a été retirée de votre liste.</string>
 </resources>

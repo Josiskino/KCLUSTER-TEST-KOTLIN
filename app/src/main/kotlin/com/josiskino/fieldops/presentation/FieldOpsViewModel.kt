@@ -71,6 +71,10 @@ class FieldOpsViewModel(
     fun complete(id: String, signature: ClientSignature) = submit { operations.complete(id, signature) }
     fun resolve(id: String, resolution: ConflictResolution) = submit { operations.resolveConflict(id, resolution) }
     suspend fun refresh() = operations.refresh()
+
+    suspend fun observeRemoteChanges() {
+        operations.remoteChanges.collect { refresh() }
+    }
     fun sync() = enqueueSync()
     fun dismissError() {
         mutableError.value = false

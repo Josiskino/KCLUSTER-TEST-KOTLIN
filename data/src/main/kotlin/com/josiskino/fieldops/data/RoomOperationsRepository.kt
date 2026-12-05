@@ -49,6 +49,8 @@ internal class RoomOperationsRepository(
     private val dao = database.operations()
     private val syncLock = Mutex()
 
+    override val remoteChanges = gateway.changes
+
     override val interventions = dao.observeInterventions().onStart { seed() }
         .map { rows -> rows.map(InterventionRow::toDomain) }
 
@@ -157,10 +159,30 @@ internal class RoomOperationsRepository(
                 .put("updatedAt", now)
                 .put("technicianId", technicianId)
                 .put("previousTechnicianId", row.technicianId)
-            dao.updateIntervention(row.copy(technicianId = technicianId, syncState = SyncState.PENDING.name, updatedAt = now))
+            dao.updateIntervention(row.copy(technicianId = technicianId, acceptedAt = null, syncState = SyncState.PENDING.name, updatedAt = now))
             enqueue(row, SyncOperationType.REASSIGN, payload, now)
         }
         scheduleSync()
+    }
+
+    override suspend fun accept(id: String, technicianId: String) {
+        val changed = database.withTransaction {
+            val row = dao.intervention(id) ?: return@withTransaction false
+            if (row.technicianId != technicianId || row.status != InterventionStatus.SCHEDULED.name ||
+                row.syncState == SyncState.ERROR.name || row.acceptedAt != null
+            ) return@withTransaction false
+            val now = maxOf(clock.millis(), (dao.lastOperationTime(id) ?: 0L) + 1)
+            val payload = JSONObject()
+                .put("id", id)
+                .put("status", row.status)
+                .put("updatedAt", now)
+                .put("acceptedAt", now)
+                .put("previousTechnicianId", technicianId)
+            dao.updateIntervention(row.copy(acceptedAt = now, syncState = SyncState.PENDING.name, updatedAt = now))
+            enqueue(row, SyncOperationType.ACCEPT, payload, now)
+            true
+        }
+        if (changed) scheduleSync()
     }
 
     private suspend fun requireEditable(id: String) {
@@ -180,7 +202,7 @@ internal class RoomOperationsRepository(
         val allowed = when (type) {
             SyncOperationType.START -> current == InterventionStatus.SCHEDULED
             SyncOperationType.COMPLETE -> current == InterventionStatus.IN_PROGRESS
-            SyncOperationType.REASSIGN -> false
+            SyncOperationType.REASSIGN, SyncOperationType.ACCEPT -> false
         }
         if (!allowed || row.syncState == SyncState.ERROR.name) return@withTransaction false
         val checklist = if (type == SyncOperationType.COMPLETE) dao.checklist(id) else emptyList()
@@ -313,6 +335,7 @@ internal class RoomOperationsRepository(
                         local.copy(
                             status = remoteStatus,
                             technicianId = operation.remoteTechnicianId ?: local.technicianId,
+                            acceptedAt = if (operation.type == SyncOperationType.ACCEPT.name) null else local.acceptedAt,
                             updatedAt = operation.remoteUpdatedAt ?: local.updatedAt,
                             syncState = SyncState.SYNCED.name,
                             serverRevision = revision,
@@ -383,7 +406,7 @@ private fun OutboxRow.canRetryConflict(): Boolean {
     val owner = JSONObject(payload).optString("previousTechnicianId")
     if (remoteTechnicianId != null && owner.isNotEmpty() && remoteTechnicianId != owner) return false
     return when (SyncOperationType.valueOf(type)) {
-        SyncOperationType.START, SyncOperationType.REASSIGN -> status == InterventionStatus.SCHEDULED.name
+        SyncOperationType.START, SyncOperationType.REASSIGN, SyncOperationType.ACCEPT -> status == InterventionStatus.SCHEDULED.name
         SyncOperationType.COMPLETE -> status == InterventionStatus.IN_PROGRESS.name
     }
 }
@@ -391,6 +414,7 @@ private fun OutboxRow.canRetryConflict(): Boolean {
 private fun InterventionRow.withRemote(remote: ServerStatus) = copy(
     status = remote.status,
     technicianId = remote.technicianId ?: technicianId,
+    acceptedAt = remote.acceptedAt ?: acceptedAt.takeIf { remote.technicianId == null || remote.technicianId == technicianId },
     updatedAt = remote.updatedAt,
     syncState = SyncState.SYNCED.name,
     serverRevision = remote.revision,
@@ -400,4 +424,5 @@ private fun InterventionRow.toDomain() = Intervention(
     id, reference, title, client, address, description, latitude, longitude,
     Instant.ofEpochMilli(scheduledAt), Priority.valueOf(priority), InterventionStatus.valueOf(status),
     technicianId, Instant.ofEpochMilli(updatedAt), SyncState.valueOf(syncState), photoUri, signaturePath,
+    acceptedAt?.let(Instant::ofEpochMilli),
 )

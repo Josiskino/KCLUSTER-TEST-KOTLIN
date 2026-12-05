@@ -5,10 +5,19 @@ import com.google.firebase.messaging.RemoteMessage
 import com.josiskino.fieldops.R
 
 class FieldOpsMessagingService : FirebaseMessagingService() {
+    @Suppress("OVERRIDE_DEPRECATION")
+    override fun onNewToken(token: String) {
+        PushRegistrationWorker.schedule(this)
+    }
+
     override fun onMessageReceived(message: RemoteMessage) {
-        if (message.data["kind"] != "urgent") return
-        val title = message.data["title"] ?: getString(R.string.urgent_channel)
-        val body = message.data["body"] ?: getString(R.string.urgent_default_body)
-        FieldOpsNotifications(this).urgent(title, body)
+        val data = message.data
+        val kind = data["kind"]
+        if (kind != "urgent" && kind != "withdrawal") return
+        val id = data["interventionId"]?.takeIf(String::isDemoMissionId)
+        val owner = data["technicianId"]
+        val title = data["title"] ?: getString(if (kind == "urgent") R.string.urgent_channel else R.string.assignment_withdrawn)
+        val body = data["body"] ?: getString(if (kind == "urgent") R.string.urgent_default_body else R.string.assignment_removed)
+        FieldOpsNotifications(this).assignment(data["id"] ?: message.messageId, kind == "urgent", title, body, id, owner)
     }
 }

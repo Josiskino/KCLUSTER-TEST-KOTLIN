@@ -8,7 +8,7 @@ enum class Language(val tag: String) { SYSTEM(""), ENGLISH("en"), FRENCH("fr") }
 enum class Priority { NORMAL, HIGH, URGENT }
 enum class InterventionStatus { SCHEDULED, IN_PROGRESS, COMPLETED, CANCELLED }
 enum class SyncState { SYNCED, PENDING, ERROR }
-enum class SyncOperationType { START, COMPLETE, REASSIGN }
+enum class SyncOperationType { START, COMPLETE, REASSIGN, ACCEPT }
 enum class ConflictResolution { RETRY_LOCAL, KEEP_REMOTE }
 
 data class Intervention(
@@ -28,6 +28,7 @@ data class Intervention(
     val syncState: SyncState,
     val photoUri: String? = null,
     val signaturePath: String? = null,
+    val acceptedAt: Instant? = null,
 )
 
 data class Technician(
@@ -69,6 +70,7 @@ interface OperationsRepository {
     val interventions: Flow<List<Intervention>>
     val technicians: Flow<List<Technician>>
     val outbox: Flow<List<SyncOperation>>
+    val remoteChanges: Flow<Unit>
 
     fun observeChecklist(interventionId: String): Flow<List<ChecklistItem>>
     suspend fun setChecklistItem(interventionId: String, itemId: String, checked: Boolean)
@@ -79,6 +81,7 @@ interface OperationsRepository {
     suspend fun loadEvidenceFile(id: String): ByteArray?
     suspend fun complete(id: String, signature: ClientSignature)
     suspend fun reassign(id: String, technicianId: String)
+    suspend fun accept(id: String, technicianId: String)
     suspend fun refresh(): Boolean
     suspend fun synchronize(onProgress: suspend (SyncProgress) -> Unit = {}): SyncReport
     suspend fun resolveConflict(operationId: String, resolution: ConflictResolution)

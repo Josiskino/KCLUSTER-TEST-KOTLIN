@@ -9,6 +9,7 @@ import com.josiskino.fieldops.data.local.EvidenceFiles
 import com.josiskino.fieldops.data.local.FieldOpsDatabase
 import com.josiskino.fieldops.data.remote.HttpSyncGateway
 import com.josiskino.fieldops.data.remote.LocalDemoGateway
+import com.josiskino.fieldops.domain.DeviceRegistration
 import com.josiskino.fieldops.domain.OperationsRepository
 import com.josiskino.fieldops.domain.WorkspacePreferences
 import java.time.Clock
@@ -22,13 +23,17 @@ class FieldOpsData(
         context.applicationContext,
         FieldOpsDatabase::class.java,
         "fieldops.db",
-    ).addMigrations(OUTBOX_MIGRATION, EVIDENCE_MIGRATION, ASSIGNMENT_MIGRATION).build()
+    ).addMigrations(OUTBOX_MIGRATION, EVIDENCE_MIGRATION, ASSIGNMENT_MIGRATION, ACCEPTANCE_MIGRATION).build()
 
     private val files = EvidenceFiles(context.filesDir.resolve("intervention-evidence"))
 
+    private val localGateway = LocalDemoGateway
+    private val httpGateway = serverUrl.takeIf { it.isNotBlank() }?.let { HttpSyncGateway(it, files) }
+    val deviceRegistration: DeviceRegistration = httpGateway ?: localGateway
+
     val operations: OperationsRepository = RoomOperationsRepository(
         database = database,
-        gateway = if (serverUrl.isBlank()) LocalDemoGateway else HttpSyncGateway(serverUrl, files),
+        gateway = httpGateway ?: localGateway,
         files = files,
         clock = Clock.systemUTC(),
         scheduleSync = scheduleSync,
@@ -65,5 +70,11 @@ private val ASSIGNMENT_MIGRATION = object : Migration(3, 4) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL("ALTER TABLE outbox ADD COLUMN remoteTechnicianId TEXT")
         db.execSQL("ALTER TABLE outbox ADD COLUMN remoteUpdatedAt INTEGER")
+    }
+}
+
+private val ACCEPTANCE_MIGRATION = object : Migration(4, 5) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE interventions ADD COLUMN acceptedAt INTEGER")
     }
 }

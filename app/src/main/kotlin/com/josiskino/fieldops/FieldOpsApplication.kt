@@ -2,11 +2,13 @@ package com.josiskino.fieldops
 
 import android.app.Application
 import com.josiskino.fieldops.data.FieldOpsData
+import com.josiskino.fieldops.domain.DeviceRegistration
 import com.josiskino.fieldops.domain.OperationsRepository
 import com.josiskino.fieldops.domain.WorkspacePreferences
 import com.josiskino.fieldops.sync.ConnectivityMonitor
 import com.josiskino.fieldops.sync.FieldOpsNotifications
 import com.josiskino.fieldops.sync.SyncScheduler
+import com.josiskino.fieldops.sync.PushRegistrationWorker
 import org.koin.android.ext.koin.androidContext
 import org.koin.core.context.startKoin
 import org.koin.dsl.module
@@ -22,6 +24,7 @@ class FieldOpsApplication : Application() {
             androidContext(this@FieldOpsApplication)
             modules(module {
                 single<OperationsRepository> { data.operations }
+                single<DeviceRegistration> { data.deviceRegistration }
                 single<WorkspacePreferences> { data.preferences }
                 single { scheduler }
                 single { connectivity }
@@ -29,6 +32,7 @@ class FieldOpsApplication : Application() {
         }
 
         FieldOpsNotifications(this).createChannels()
+        PushRegistrationWorker.schedule(this)
         scheduler.request()
         scheduler.scheduleRecovery()
     }

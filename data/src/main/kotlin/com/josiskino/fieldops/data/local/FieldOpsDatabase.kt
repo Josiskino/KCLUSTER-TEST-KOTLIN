@@ -32,6 +32,7 @@ internal data class InterventionRow(
     val serverRevision: Long = 0,
     val photoUri: String? = null,
     val signaturePath: String? = null,
+    val acceptedAt: Long? = null,
 )
 
 @Entity(tableName = "technicians")
@@ -154,7 +155,7 @@ internal interface OperationsDao {
 
 @Database(
     entities = [InterventionRow::class, TechnicianRow::class, ChecklistRow::class, EvidenceRow::class, OutboxRow::class],
-    version = 4,
+    version = 5,
     exportSchema = true,
 )
 internal abstract class FieldOpsDatabase : RoomDatabase() {

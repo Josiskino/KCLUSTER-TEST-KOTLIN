@@ -55,6 +55,8 @@ fun FieldOpsScreen(
     error: Boolean,
     syncProgress: SyncProgress?,
     model: FieldOpsViewModel,
+    mapInterventionId: String? = null,
+    onMapRequestHandled: () -> Unit = {},
 ) {
     var pane by rememberSaveable { mutableStateOf(WorkspacePane.OPERATIONS) }
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -73,6 +75,20 @@ fun FieldOpsScreen(
     val mapSelection = state.visibleInterventions.firstOrNull { it.id == mapSelectionId }
     val snackbar = remember { SnackbarHostState() }
     val failure = stringResource(R.string.action_failed)
+
+    LaunchedEffect(mapInterventionId, state.loading, state.role, online) {
+        val id = mapInterventionId ?: return@LaunchedEffect
+        if (state.loading) return@LaunchedEffect
+        if (state.role != Role.TECHNICIAN) {
+            model.selectRole(Role.TECHNICIAN)
+            return@LaunchedEffect
+        }
+        if (online) model.refresh()
+        selectedId = null
+        pane = WorkspacePane.MAP
+        mapSelectionId = id
+        onMapRequestHandled()
+    }
 
     BackHandler(selectedId != null) { selectedId = null }
     LaunchedEffect(error) {

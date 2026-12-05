@@ -1,5 +1,6 @@
 package com.josiskino.fieldops
 
+import android.content.Intent
 import android.content.res.Configuration
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -13,7 +14,10 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.ExperimentalTextApi
@@ -34,14 +38,24 @@ import com.josiskino.fieldops.domain.Language
 import com.josiskino.fieldops.presentation.FieldOpsScreen
 import com.josiskino.fieldops.presentation.FieldOpsViewModel
 import com.josiskino.fieldops.sync.ConnectivityMonitor
+import com.josiskino.fieldops.sync.EXTRA_MAP_INTERVENTION
+import com.josiskino.fieldops.sync.isDemoMissionId
+import com.josiskino.fieldops.sync.PushRegistrationWorker
 import com.josiskino.fieldops.sync.SyncScheduler
 import java.util.Locale
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import org.koin.core.context.GlobalContext
 
 class MainActivity : ComponentActivity() {
+    private var notificationMapIntent by mutableStateOf<Intent?>(null)
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        notificationMapIntent = intent
+    }
+
     private val model: FieldOpsViewModel by viewModels {
         viewModelFactory {
             initializer {
@@ -59,12 +73,12 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        notificationMapIntent = intent
         if (BuildConfig.SYNC_SERVER_URL.isNotBlank()) {
             lifecycleScope.launch {
                 repeatOnLifecycle(Lifecycle.State.STARTED) {
-                    while (isActive) {
-                        if (model.online.value) model.refresh()
-                        delay(5_000)
+                    model.online.collectLatest { online ->
+                        if (online) model.observeRemoteChanges()
                     }
                 }
             }
@@ -73,6 +87,9 @@ class MainActivity : ComponentActivity() {
         setContent {
             val progress by syncProgress.collectAsStateWithLifecycle(null)
             val state by model.state.collectAsStateWithLifecycle()
+            LaunchedEffect(state.technicianId, state.loading) {
+                if (!state.loading) PushRegistrationWorker.schedule(this@MainActivity)
+            }
             val online by model.online.collectAsStateWithLifecycle()
             val error by model.error.collectAsStateWithLifecycle()
             WithWorkspaceLocale(state.language) {
@@ -80,7 +97,12 @@ class MainActivity : ComponentActivity() {
                     colorScheme = if (isSystemInDarkTheme()) DARK_COLORS else LIGHT_COLORS,
                     typography = FIELD_OPS_TYPOGRAPHY,
                 ) {
-                    FieldOpsScreen(state, online, error, progress, model)
+                    val mapIntent = notificationMapIntent
+                    FieldOpsScreen(
+                        state, online, error, progress, model,
+                        mapInterventionId = mapIntent?.getStringExtra(EXTRA_MAP_INTERVENTION)?.takeIf(String::isDemoMissionId),
+                        onMapRequestHandled = { notificationMapIntent = null },
+                    )
                 }
             }
         }

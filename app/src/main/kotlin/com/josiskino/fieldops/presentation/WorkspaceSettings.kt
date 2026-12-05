@@ -3,6 +3,7 @@ package com.josiskino.fieldops.presentation
 import android.Manifest
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -34,12 +35,15 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import com.google.firebase.FirebaseApp
 import com.google.firebase.messaging.FirebaseMessaging
 import com.josiskino.fieldops.R
 import com.josiskino.fieldops.domain.Language
 import com.josiskino.fieldops.domain.Technician
+import com.josiskino.fieldops.sync.PushRegistrationWorker
 
+@Suppress("DEPRECATION")
 @Composable
 internal fun WorkspaceSettings(
     language: Language,
@@ -50,13 +54,34 @@ internal fun WorkspaceSettings(
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
-    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
     val configured = remember(context) { FirebaseApp.getApps(context).isNotEmpty() }
     var token by remember { mutableStateOf<String?>(null) }
     var loadingToken by remember { mutableStateOf(false) }
     var tokenError by remember { mutableStateOf(false) }
     var showTechnicians by remember { mutableStateOf(false) }
     var copied by remember { mutableStateOf(false) }
+    var optedIn by remember { mutableStateOf(configured && FirebaseMessaging.getInstance().isAutoInitEnabled) }
+    fun enablePush() {
+        if (!configured) return
+        loadingToken = true
+        tokenError = false
+        val messaging = FirebaseMessaging.getInstance()
+        messaging.isAutoInitEnabled = true
+        optedIn = true
+        messaging.token.addOnCompleteListener { task ->
+            loadingToken = false
+            if (task.isSuccessful) {
+                token = task.result
+                PushRegistrationWorker.schedule(context)
+            } else tokenError = true
+        }
+    }
+    var enableAfterPermission by remember { mutableStateOf(false) }
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (enableAfterPermission && granted) enablePush()
+        if (enableAfterPermission && !granted) tokenError = true
+        enableAfterPermission = false
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -104,17 +129,26 @@ internal fun WorkspaceSettings(
                     Button(
                         enabled = !loadingToken,
                         onClick = {
-                            loadingToken = true
-                            tokenError = false
-                            val messaging = FirebaseMessaging.getInstance()
-                            messaging.isAutoInitEnabled = true
-                            messaging.token.addOnCompleteListener { task ->
-                                loadingToken = false
-                                if (task.isSuccessful) token = task.result else tokenError = true
-                            }
+                            if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(
+                                    context, Manifest.permission.POST_NOTIFICATIONS,
+                                ) != PackageManager.PERMISSION_GRANTED
+                            ) {
+                                enableAfterPermission = true
+                                permission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            } else enablePush()
                         },
                     ) {
                         Text(stringResource(if (loadingToken) R.string.push_loading else R.string.enable_push))
+                    }
+                    if (optedIn && !loadingToken) {
+                        TextButton(onClick = {
+                            val messaging = FirebaseMessaging.getInstance()
+                            messaging.isAutoInitEnabled = false
+                            messaging.deleteToken()
+                            optedIn = false
+                            token = null
+                            PushRegistrationWorker.schedule(context)
+                        }) { Text(stringResource(R.string.disable_push)) }
                     }
                     if (tokenError) Text(stringResource(R.string.push_failed))
                     token?.let { value ->

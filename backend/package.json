@@ -1,0 +1,12 @@
+{
+  "name": "fieldops-demo-backend",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test server.test.mjs"
+  },
+  "dependencies": {
+    "google-auth-library": "^10.6.2"
+  }
+}

@@ -10,3 +10,4 @@ google-services.json
 .DS_Store
 backend/.fieldops-state.json*
 /.env
+/backend/node_modules/

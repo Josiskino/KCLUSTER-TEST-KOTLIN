@@ -72,6 +72,7 @@ internal fun SyncQueue(
                             SyncOperationType.START -> R.string.change_start
                             SyncOperationType.COMPLETE -> R.string.change_complete
                             SyncOperationType.REASSIGN -> R.string.confirm_reassignment
+                            SyncOperationType.ACCEPT -> R.string.accept_intervention
                         },
                     )
                     Text(

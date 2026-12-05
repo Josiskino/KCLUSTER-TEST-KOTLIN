@@ -188,6 +188,11 @@ internal fun InterventionDetails(
             Text(stringResource(intervention.priority.label()), style = MaterialTheme.typography.bodyMedium)
         }
         InterventionBadges(intervention)
+        if (intervention.acceptedAt != null) Text(
+            stringResource(R.string.assignment_accepted),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.primary,
+        )
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(stringResource(R.string.site), style = MaterialTheme.typography.titleMedium)

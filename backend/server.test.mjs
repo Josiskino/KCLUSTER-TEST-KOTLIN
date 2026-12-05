@@ -102,3 +102,42 @@ test('reassigns a scheduled intervention once and rejects the previous technicia
   assert.equal((await send({ ...start, baseRevision: 1 })).status, 409);
   assert.equal((await send({ ...start, previousTechnicianId: 'tech-2', baseRevision: 1 })).status, 200);
 });
+
+test('publishes committed revisions and targets both assignment notifications', async (t) => {
+  const delivered = [];
+  const server = createDemoServer({
+    sendPush: async (token, event) => {
+      delivered.push([token, event.kind]);
+      return 'sent';
+    },
+  }).listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => server.close());
+  const base = 'http://127.0.0.1:' + server.address().port;
+
+  const register = (technicianId, token) => fetch(base + '/devices', {
+    method: 'POST',
+    body: JSON.stringify({ id: randomUUID(), technicianId, token }),
+  });
+  assert.equal((await register('tech-1', 'demo-old-token-123')).status, 204);
+  assert.equal((await register('tech-2', 'demo-new-token-123')).status, 204);
+  const stream = await fetch(base + '/events');
+  const reader = stream.body.getReader();
+  try {
+    const decoder = new TextDecoder();
+    assert.match(decoder.decode((await reader.read()).value), /data: ready/);
+    const mutation = {
+      id: 'job-1', type: 'REASSIGN', operationId: randomUUID(), previousStatus: 'SCHEDULED',
+      status: 'SCHEDULED', technicianId: 'tech-2', previousTechnicianId: 'tech-1',
+      baseRevision: 0, updatedAt: Date.now(),
+    };
+    const send = () => fetch(base + '/operations', { method: 'POST', body: JSON.stringify(mutation) });
+    assert.equal((await send()).status, 200);
+    assert.match(decoder.decode((await reader.read()).value), /data: changed/);
+    assert.deepEqual(delivered, [['demo-new-token-123', 'urgent'], ['demo-old-token-123', 'withdrawal']]);
+    assert.equal((await send()).status, 200);
+    assert.equal(delivered.length, 2);
+  } finally {
+    await reader.cancel();
+  }
+});

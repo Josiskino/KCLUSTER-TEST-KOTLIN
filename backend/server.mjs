@@ -2,19 +2,30 @@ import { createServer } from 'node:http';
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { createEvidenceStore, validClosure } from './evidence.mjs';
+import { assignmentEvents, createPushDispatch, firebaseSender } from './push.mjs';
 
 const technicianId = /^tech-[1-6]$/;
-const operationTypes = new Set(['START', 'COMPLETE', 'REASSIGN']);
+const operationTypes = new Set(['START', 'COMPLETE', 'REASSIGN', 'ACCEPT']);
 const statuses = new Set(['SCHEDULED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED']);
 
-export function createDemoServer({ stateFile } = {}) {
+export function createDemoServer({ stateFile, sendPush } = {}) {
   let data = stateFile && existsSync(stateFile)
     ? JSON.parse(readFileSync(stateFile, 'utf8'))
     : { interventions: {}, receipts: {} };
 
+  const listeners = new Set();
   const evidence = createEvidenceStore(stateFile && stateFile + '.evidence');
 
-  return createServer(async (request, response) => {
+  const save = (next) => {
+    if (stateFile) {
+      writeFileSync(stateFile + '.tmp', JSON.stringify(next), { mode: 0o600 });
+      renameSync(stateFile + '.tmp', stateFile);
+    }
+    data = next;
+  };
+  const dispatch = createPushDispatch(sendPush, () => data, save);
+  const triggerPush = () => { dispatch().catch(() => console.error('FieldOps push dispatch could not persist its result')); };
+  const server = createServer(async (request, response) => {
     const json = (code, body) => {
       response.writeHead(code, { 'content-type': 'application/json; charset=utf-8' });
       response.end(JSON.stringify(body));
@@ -31,6 +42,41 @@ export function createDemoServer({ stateFile } = {}) {
         return json(500, { error: 'evidence_storage_failure' });
       }
     }
+    if (request.method === 'POST' && request.url === '/devices') {
+      try {
+        const registration = await readJson(request);
+        if (!registration || !/^[a-f0-9-]{36}$/.test(registration.id) ||
+            (registration.token !== null && (
+              typeof registration.token !== 'string' || registration.token.length < 16 ||
+              registration.token.length > 4096 || !technicianId.test(registration.technicianId)
+            ))) return json(400, { error: 'invalid_registration' });
+        const devices = { ...data.devices };
+        if (registration.token === null) delete devices[registration.id];
+        else {
+          for (const [id, device] of Object.entries(devices)) {
+            if (device.token === registration.token) delete devices[id];
+          }
+          devices[registration.id] = { token: registration.token, technicianId: registration.technicianId };
+        }
+        save({ ...data, devices });
+        triggerPush();
+        response.writeHead(204);
+        return response.end();
+      } catch (error) {
+        return json(error instanceof SyntaxError ? 400 : 500, { error: 'registration_failed' });
+      }
+    }
+    if (request.method === 'GET' && request.url === '/events') {
+      response.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' });
+      listeners.add(response);
+      response.write('data: ready\n\n');
+      const heartbeat = setInterval(() => response.write(': heartbeat\n\n'), 8_000).unref();
+      response.once('close', () => {
+        clearInterval(heartbeat);
+        listeners.delete(response);
+      });
+      return;
+    }
     if (request.method === 'GET' && request.url === '/interventions') {
       return json(200, Object.values(data.interventions));
     }
@@ -39,14 +85,8 @@ export function createDemoServer({ stateFile } = {}) {
     }
 
     try {
-      const chunks = [];
-      let bytes = 0;
-      for await (const chunk of request) {
-        bytes += chunk.length;
-        if (bytes > 8_192) return json(413, { error: 'payload_too_large' });
-        chunks.push(chunk);
-      }
-      const operation = JSON.parse(Buffer.concat(chunks).toString());
+      const operation = await readJson(request);
+      if (!operation) return json(413, { error: 'payload_too_large' });
       if (
         !/^job-([1-9]|1[0-9]|2[0-4])$/.test(operation.id) ||
         !/^[0-9a-f-]{36}$/.test(operation.operationId) ||
@@ -79,10 +119,11 @@ export function createDemoServer({ stateFile } = {}) {
         return json(409, snapshot);
       }
       const reassign = operation.type === 'REASSIGN';
+      const accept = operation.type === 'ACCEPT';
       if (
         (operation.type === 'START' && (current.status !== 'SCHEDULED' || operation.status !== 'IN_PROGRESS')) ||
         (operation.type === 'COMPLETE' && (current.status !== 'IN_PROGRESS' || operation.status !== 'COMPLETED')) ||
-        (reassign && (current.status !== 'SCHEDULED' || operation.status !== 'SCHEDULED'))
+        ((reassign || accept) && (current.status !== 'SCHEDULED' || operation.status !== 'SCHEDULED'))
       ) return json(409, snapshot);
       if (reassign && (!technicianId.test(operation.technicianId) || currentTechnician === operation.technicianId)) {
         return json(400, { error: 'invalid_assignment' });
@@ -96,29 +137,56 @@ export function createDemoServer({ stateFile } = {}) {
         revision: current.revision + 1,
         updatedAt: Date.now(),
         technicianId: reassign ? operation.technicianId : currentTechnician,
+        ...(accept ? { acceptedAt: current.acceptedAt ?? Date.now() } :
+          !reassign && current.acceptedAt ? { acceptedAt: current.acceptedAt } : {}),
         ...(operation.evidence === undefined ? {} : { evidence: operation.evidence, checklist: operation.checklist }),
       };
       const next = {
+        ...data,
         interventions: { ...data.interventions, [operation.id]: accepted },
         receipts: { ...data.receipts, [operation.operationId]: accepted },
       };
-      if (stateFile) {
-        writeFileSync(stateFile + '.tmp', JSON.stringify(next));
-        renameSync(stateFile + '.tmp', stateFile);
+      if (reassign) {
+        const events = Object.values(data.pushEvents ?? {}).filter((event) => event.expiresAt > Date.now());
+        events.push(...assignmentEvents(operation, currentTechnician));
+        next.pushEvents = Object.fromEntries(events.map((event) => [event.id, event]));
       }
-      data = next;
+      save(next);
+      if (reassign) triggerPush();
+      for (const listener of listeners) {
+        if (listener.writableNeedDrain) listener.end();
+        else listener.write('data: changed\n\n');
+      }
       return json(200, accepted);
     } catch (error) {
       if (error instanceof SyntaxError) return json(400, { error: 'invalid_json' });
       return json(500, { error: 'storage_failure' });
     }
   });
+  if (sendPush) {
+    const retries = setInterval(triggerPush, 30_000).unref();
+    server.once('close', () => clearInterval(retries));
+    triggerPush();
+  }
+  return server;
+}
+
+async function readJson(request) {
+  const chunks = [];
+  let bytes = 0;
+  for await (const chunk of request) {
+    bytes += chunk.length;
+    if (bytes > 8192) return null;
+    chunks.push(chunk);
+  }
+  return JSON.parse(Buffer.concat(chunks).toString());
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const port = Number(process.env.FIELDOPS_PORT ?? 8787);
   const stateFile = process.env.FIELDOPS_STATE_FILE ?? 'backend/.fieldops-state.json';
-  createDemoServer({ stateFile }).listen(port, '127.0.0.1', () => {
+  const sendPush = await firebaseSender(process.env.FIELDOPS_FIREBASE_PROJECT);
+  createDemoServer({ stateFile, sendPush }).listen(port, '127.0.0.1', () => {
     console.log('FieldOps demo server is listening on port ' + port);
   });
 }
