@@ -97,4 +97,6 @@
     <string name="overdue">En retard</string>
     <string name="overdue_count">Interventions en retard : %1$d</string>
     <string name="last_reported_activity">Dernière activité reçue : %1$s</string>
+    <string name="technicians">Techniciens</string>
+    <string name="zone_summary">%1$d interventions · Réalisation : %2$d %%</string>
 </resources>

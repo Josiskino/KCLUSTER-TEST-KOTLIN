@@ -1,6 +1,7 @@
 package com.josiskino.fieldops.presentation
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -14,6 +15,7 @@ import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -38,16 +40,43 @@ import com.google.maps.android.compose.GoogleMap
 import com.google.maps.android.compose.MapProperties
 import com.google.maps.android.compose.MapUiSettings
 import com.google.maps.android.compose.Marker
+import com.google.maps.android.compose.MarkerComposable
 import com.google.maps.android.compose.rememberCameraPositionState
 import com.google.maps.android.compose.rememberUpdatedMarkerState
 import com.josiskino.fieldops.BuildConfig
 import com.josiskino.fieldops.R
 import com.josiskino.fieldops.domain.Intervention
-import com.josiskino.fieldops.domain.InterventionStatus
 import kotlinx.coroutines.delay
+
+internal data class FieldMapPin(
+    val id: String,
+    val label: String,
+    val latitude: Double,
+    val longitude: Double,
+    val tone: PinTone,
+    val count: Int? = null,
+    val onSelect: () -> Unit,
+)
+
+internal enum class PinTone(val hue: Float) {
+    SCHEDULED(BitmapDescriptorFactory.HUE_VIOLET),
+    IN_PROGRESS(BitmapDescriptorFactory.HUE_ORANGE),
+    COMPLETED(BitmapDescriptorFactory.HUE_GREEN),
+    CANCELLED(BitmapDescriptorFactory.HUE_RED),
+    OVERDUE(BitmapDescriptorFactory.HUE_RED),
+    TECHNICIAN(BitmapDescriptorFactory.HUE_AZURE),
+}
 
 @Composable
 internal fun InterventionsMap(items: List<Intervention>, online: Boolean, onSelect: (String) -> Unit) {
+    val pins = items.map { job ->
+        FieldMapPin(job.id, job.title, job.latitude, job.longitude, PinTone.valueOf(job.status.name)) { onSelect(job.id) }
+    }
+    FieldMap(pins, online)
+}
+
+@Composable
+internal fun FieldMap(items: List<FieldMapPin>, online: Boolean) {
     if (items.isEmpty()) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Text(stringResource(R.string.empty_interventions))
@@ -55,14 +84,14 @@ internal fun InterventionsMap(items: List<Intervention>, online: Boolean, onSele
         return
     }
     if (online && BuildConfig.GOOGLE_MAPS_CONFIGURED) {
-        OnlineMap(items, onSelect)
+        OnlineMap(items)
     } else {
-        OfflineMap(items, onSelect)
+        OfflineMap(items)
     }
 }
 
 @Composable
-private fun OnlineMap(items: List<Intervention>, onSelect: (String) -> Unit) {
+private fun OnlineMap(items: List<FieldMapPin>) {
     val context = LocalContext.current
     val style = remember(context) { MapStyleOptions.loadRawResourceStyle(context, R.raw.field_ops_map_style) }
     val points = items.map { LatLng(it.latitude, it.longitude) }
@@ -89,7 +118,7 @@ private fun OnlineMap(items: List<Intervention>, onSelect: (String) -> Unit) {
     }
 
     if (timedOut) {
-        OfflineMap(items, onSelect)
+        OfflineMap(items)
         return
     }
     GoogleMap(
@@ -99,30 +128,34 @@ private fun OnlineMap(items: List<Intervention>, onSelect: (String) -> Unit) {
         uiSettings = MapUiSettings(mapToolbarEnabled = false),
         onMapLoaded = { loaded = true },
     ) {
-        items.forEach { intervention ->
-            key(intervention.id) {
-                val point = LatLng(intervention.latitude, intervention.longitude)
-                val marker = rememberUpdatedMarkerState(position = point)
-                val hue = when (intervention.status) {
-                    InterventionStatus.SCHEDULED -> BitmapDescriptorFactory.HUE_VIOLET
-                    InterventionStatus.IN_PROGRESS -> BitmapDescriptorFactory.HUE_ORANGE
-                    InterventionStatus.COMPLETED -> BitmapDescriptorFactory.HUE_GREEN
-                    InterventionStatus.CANCELLED -> BitmapDescriptorFactory.HUE_RED
+        items.forEach { pin ->
+            key(pin.id) {
+                val marker = rememberUpdatedMarkerState(position = LatLng(pin.latitude, pin.longitude))
+                if (pin.count != null) {
+                    MarkerComposable(
+                        pin.count, pin.tone,
+                        state = marker,
+                        title = pin.label,
+                        onClick = { pin.onSelect(); true },
+                    ) {
+                        ZonePin(pin)
+                    }
+                } else {
+                    val icon = remember(pin.tone) { BitmapDescriptorFactory.defaultMarker(pin.tone.hue) }
+                    Marker(
+                        state = marker,
+                        title = pin.label,
+                        icon = icon,
+                        onClick = { pin.onSelect(); true },
+                    )
                 }
-                val icon = remember(hue) { BitmapDescriptorFactory.defaultMarker(hue) }
-                Marker(
-                    state = marker,
-                    title = intervention.title,
-                    icon = icon,
-                    onClick = { onSelect(intervention.id); true },
-                )
             }
         }
     }
 }
 
 @Composable
-private fun OfflineMap(items: List<Intervention>, onSelect: (String) -> Unit) {
+private fun OfflineMap(items: List<FieldMapPin>) {
     val grid = MaterialTheme.colorScheme.outlineVariant
     val background = MaterialTheme.colorScheme.surfaceContainer
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -143,19 +176,39 @@ private fun OfflineMap(items: List<Intervention>, onSelect: (String) -> Unit) {
             Text(stringResource(R.string.douala), style = MaterialTheme.typography.titleMedium)
             Text(stringResource(R.string.offline_map), style = MaterialTheme.typography.bodySmall)
         }
-        items.forEach { intervention ->
-            val x = ((intervention.longitude - west) / (east - west)).toFloat()
-            val y = ((north - intervention.latitude) / (north - south)).toFloat()
+        items.forEach { pin ->
+            val x = ((pin.longitude - west) / (east - west)).toFloat()
+            val y = ((north - pin.latitude) / (north - south)).toFloat()
             IconButton(
-                onClick = { onSelect(intervention.id) },
+                onClick = pin.onSelect,
                 modifier = Modifier.offset(x = (maxWidth - 48.dp) * x, y = (maxHeight - 48.dp) * y).size(48.dp),
             ) {
-                Icon(
-                    Icons.Default.LocationOn,
-                    intervention.title,
-                    tint = MaterialTheme.colorScheme.primary,
-                )
+                if (pin.count == null) {
+                    Icon(
+                        Icons.Default.LocationOn,
+                        pin.label,
+                        tint = if (pin.tone == PinTone.OVERDUE) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                    )
+                } else {
+                    ZonePin(pin)
+                }
             }
+        }
+    }
+}
+
+@Composable
+private fun ZonePin(pin: FieldMapPin) {
+    val colors = MaterialTheme.colorScheme
+    val danger = pin.tone == PinTone.OVERDUE
+    Surface(
+        shape = CircleShape,
+        color = if (danger) colors.error else colors.primary,
+        contentColor = if (danger) colors.onError else colors.onPrimary,
+        modifier = Modifier.size(38.dp),
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Text(pin.count.toString(), style = MaterialTheme.typography.labelLarge)
         }
     }
 }

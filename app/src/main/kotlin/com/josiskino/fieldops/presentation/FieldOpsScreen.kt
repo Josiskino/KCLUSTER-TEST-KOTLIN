@@ -158,7 +158,11 @@ fun FieldOpsScreen(
                                 } else {
                                     TechnicianInterventions(state.visibleInterventions, { selectedId = it }, { model.start(it) })
                                 }
-                                WorkspacePane.MAP -> InterventionsMap(state.visibleInterventions, online) { mapSelectionId = it }
+                                WorkspacePane.MAP -> if (state.role == Role.MANAGER) {
+                                ManagerMap(state, now, online, { technicianId = it }, { mapSelectionId = it })
+                            } else {
+                                InterventionsMap(state.visibleInterventions, online) { mapSelectionId = it }
+                            }
                                 WorkspacePane.SYNC -> SyncQueue(state, syncProgress, model::sync, model::resolve)
                             }
                         }

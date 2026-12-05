@@ -97,4 +97,6 @@
     <string name="overdue">Overdue</string>
     <string name="overdue_count">Overdue interventions: %1$d</string>
     <string name="last_reported_activity">Last reported activity: %1$s</string>
+    <string name="technicians">Technicians</string>
+    <string name="zone_summary">%1$d interventions · Completion: %2$d%%</string>
 </resources>
