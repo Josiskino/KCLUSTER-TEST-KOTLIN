@@ -9,6 +9,9 @@ if (file("google-services.json").isFile) {
     apply(plugin = "com.google.gms.google-services")
 }
 
+val syncServerUrl = providers.gradleProperty("fieldOps.serverUrl").orElse("").get()
+require(syncServerUrl.matches(Regex("[A-Za-z0-9:/._-]*"))) { "Invalid FieldOps server URL" }
+
 android {
     namespace = "com.josiskino.fieldops"
     compileSdk = 36
@@ -18,9 +21,11 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "1.0"
+        buildConfigField("String", "SYNC_SERVER_URL", "\"$syncServerUrl\"")
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -41,6 +46,7 @@ dependencies {
     implementation("androidx.compose.ui:ui:1.10.6")
     implementation("androidx.compose.foundation:foundation:1.10.6")
     implementation("androidx.compose.material3:material3:1.4.0")
+    implementation("androidx.compose.material:material-icons-core:1.7.8")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.10.0")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.10.0")
     implementation("androidx.work:work-runtime-ktx:2.10.1")
