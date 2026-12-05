@@ -74,3 +74,31 @@ test('requires uploaded evidence before closure and accepts identical upload ret
   assert.deepEqual(receipt.checklist, operation.checklist);
   assert.deepEqual(await (await send()).json(), receipt);
 });
+
+test('reassigns a scheduled intervention once and rejects the previous technician’s stale start', async (t) => {
+  const server = createDemoServer().listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => server.close());
+  const base = 'http://127.0.0.1:' + server.address().port;
+  const operation = {
+    id: 'job-1', type: 'REASSIGN', operationId: randomUUID(), previousStatus: 'SCHEDULED',
+    status: 'SCHEDULED', technicianId: 'tech-2', previousTechnicianId: 'tech-1',
+    baseRevision: 0, updatedAt: Date.now(),
+  };
+  const send = (command) => fetch(base + '/operations', { method: 'POST', body: JSON.stringify(command) });
+  const committed = await send(operation);
+  assert.equal(committed.status, 200);
+  const receipt = await committed.json();
+  assert.equal(receipt.technicianId, 'tech-2');
+  assert.deepEqual(await (await send(operation)).json(), receipt);
+
+  const start = {
+    id: 'job-1', type: 'START', operationId: randomUUID(), previousStatus: 'SCHEDULED',
+    status: 'IN_PROGRESS', previousTechnicianId: 'tech-1', baseRevision: 0, updatedAt: Date.now(),
+  };
+  const stale = await send(start);
+  assert.equal(stale.status, 409);
+  assert.deepEqual(await stale.json(), receipt);
+  assert.equal((await send({ ...start, baseRevision: 1 })).status, 409);
+  assert.equal((await send({ ...start, previousTechnicianId: 'tech-2', baseRevision: 1 })).status, 200);
+});
