@@ -1,0 +1,77 @@
+package com.josiskino.fieldops.domain
+
+import java.time.Instant
+import kotlinx.coroutines.flow.Flow
+
+enum class Role { TECHNICIAN, MANAGER }
+enum class Language(val tag: String) { SYSTEM(""), ENGLISH("en"), FRENCH("fr") }
+enum class Priority { NORMAL, HIGH, URGENT }
+enum class InterventionStatus { SCHEDULED, IN_PROGRESS, COMPLETED, CANCELLED }
+enum class SyncState { SYNCED, PENDING, ERROR }
+enum class SyncOperationType { START, COMPLETE }
+enum class ConflictResolution { RETRY_LOCAL, KEEP_REMOTE }
+
+data class Intervention(
+    val id: String,
+    val reference: String,
+    val title: String,
+    val client: String,
+    val address: String,
+    val description: String,
+    val latitude: Double,
+    val longitude: Double,
+    val scheduledAt: Instant,
+    val priority: Priority,
+    val status: InterventionStatus,
+    val technicianId: String,
+    val updatedAt: Instant,
+    val syncState: SyncState,
+    val photoUri: String? = null,
+    val signaturePath: String? = null,
+)
+
+data class Technician(
+    val id: String,
+    val name: String,
+    val zone: String,
+    val latitude: Double,
+    val longitude: Double,
+    val lastActivityAt: Instant,
+)
+
+data class ChecklistItem(
+    val id: String,
+    val interventionId: String,
+    val label: String,
+    val checked: Boolean,
+)
+
+data class SyncOperation(
+    val id: String,
+    val interventionId: String,
+    val type: SyncOperationType,
+    val createdAt: Instant,
+    val attempts: Int,
+    val lastError: String?,
+)
+
+data class SyncReport(val sent: Int, val retryable: Int, val conflicts: Int)
+
+interface OperationsRepository {
+    val interventions: Flow<List<Intervention>>
+    val technicians: Flow<List<Technician>>
+    val outbox: Flow<List<SyncOperation>>
+
+    suspend fun start(id: String)
+    suspend fun complete(id: String)
+    suspend fun synchronize(): SyncReport
+    suspend fun resolveConflict(operationId: String, resolution: ConflictResolution)
+}
+
+interface WorkspacePreferences {
+    val role: Flow<Role>
+    val language: Flow<Language>
+
+    suspend fun setRole(role: Role)
+    suspend fun setLanguage(language: Language)
+}
