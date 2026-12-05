@@ -169,7 +169,7 @@ internal interface OperationsDao {
 
 @Database(
     entities = [InterventionRow::class, TechnicianRow::class, ChecklistRow::class, EvidenceRow::class, OutboxRow::class],
-    version = 6,
+    version = 7,
     exportSchema = true,
 )
 internal abstract class FieldOpsDatabase : RoomDatabase() {

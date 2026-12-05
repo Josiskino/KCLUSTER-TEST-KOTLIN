@@ -43,7 +43,7 @@ Compose emits events and reads StateFlow. Room drives the list, map, detail, syn
 ## Scenario 1 — Technician offline
 
 1. Select Technician and a demo technician in Settings. The default technician is Paul.
-2. Enable airplane mode. Search or filter the list, open an intervention on the schematic map and start it from the list with a swipe or the detail button.
+2. Enable airplane mode. Search or filter the list, open an intervention on the map or in the calendar and start it from the list with a swipe or the detail button.
 3. Check all tasks and take a before or after photo. Save any observations. One photo is required and the second slot is optional.
 4. Enter the client's name, draw a signature, then hold to validate. The app writes the signature and the completed status with the outbox entry, then requests a confirmation haptic. Wait for the pending badge.
 5. Restart the app offline and verify the checklist, evidence and pending status.
@@ -54,7 +54,7 @@ Copy `.env.example` to `.env` and set `GOOGLE_MAPS_API_KEY`. Enable Maps SDK for
 
 Map styling hides default points of interest and transit icons. Pins use Room data. If Google Maps is unavailable, the app shows an offline schematic with seeded coordinates. The mission sheet can open directions in Google Maps.
 
-For an in-app driving line, run the shared backend with `FIELDOPS_ROUTES_API_KEY` set to a dedicated Routes API server key. Then open a mission from the technician map and choose **Show route**. The app requests foreground location on that action and displays the returned route, distance and duration. The local demo endpoint restricts destinations to seeded jobs and rate-limits requests. The Routes API key stays with the server and returned route coordinates remain in memory.
+**Directions** on a mission opens an in-app route screen. It requests foreground location, then draws the driving route, distance and duration. A shared build asks the demo backend first when it runs with `FIELDOPS_ROUTES_API_KEY`. Otherwise the app calls the Routes API with the Maps key and sends its package name and signing certificate, so the key can stay restricted to the app. Enable the Routes API for that key. **Open navigation** hands the trip to Google Maps for turn-by-turn guidance. Route coordinates remain in memory.
 
 ## Scenarios 2 and 3 — Shared sync and supervision
 

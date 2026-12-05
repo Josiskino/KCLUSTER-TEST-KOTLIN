@@ -5,10 +5,13 @@ import androidx.room.Room
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.josiskino.fieldops.data.local.DataStoreWorkspacePreferences
+import com.josiskino.fieldops.data.local.DoualaSeed
 import com.josiskino.fieldops.data.local.EvidenceFiles
 import com.josiskino.fieldops.data.local.FieldOpsDatabase
 import com.josiskino.fieldops.data.remote.HttpSyncGateway
+import com.josiskino.fieldops.data.remote.GoogleRoutesClient
 import com.josiskino.fieldops.data.remote.LocalDemoGateway
+import com.josiskino.fieldops.data.remote.RoutingRepository
 import com.josiskino.fieldops.domain.DeviceRegistration
 import com.josiskino.fieldops.domain.OperationsRepository
 import com.josiskino.fieldops.domain.RouteRepository
@@ -20,6 +23,8 @@ class FieldOpsData(
     context: Context,
     scheduleSync: () -> Unit,
     serverUrl: String = "",
+    mapsApiKey: String = "",
+    certificateSha1: String? = null,
 ) {
     private val database = Room.databaseBuilder(
         context.applicationContext,
@@ -31,7 +36,11 @@ class FieldOpsData(
 
     private val localGateway = LocalDemoGateway
     private val httpGateway = serverUrl.takeIf { it.isNotBlank() }?.let { HttpSyncGateway(it, files) }
-    val routes: RouteRepository = httpGateway ?: localGateway
+    val routes: RouteRepository = RoutingRepository(
+        database.operations(),
+        httpGateway,
+        mapsApiKey.takeIf { it.isNotBlank() }?.let { GoogleRoutesClient(it, context.packageName, certificateSha1) },
+    )
     val deviceRegistration: DeviceRegistration = httpGateway ?: localGateway
 
     val operations: OperationsRepository = RoomOperationsRepository(
@@ -45,7 +54,7 @@ class FieldOpsData(
 }
 
 internal val FIELD_OPS_MIGRATIONS: Array<Migration>
-    get() = arrayOf(OUTBOX_MIGRATION, EVIDENCE_MIGRATION, ASSIGNMENT_MIGRATION, ACCEPTANCE_MIGRATION, LEGACY_OWNER_MIGRATION)
+    get() = arrayOf(OUTBOX_MIGRATION, EVIDENCE_MIGRATION, ASSIGNMENT_MIGRATION, ACCEPTANCE_MIGRATION, LEGACY_OWNER_MIGRATION, SEED_POSITION_MIGRATION)
 
 private val OUTBOX_MIGRATION = object : Migration(1, 2) {
     override fun migrate(db: SupportSQLiteDatabase) {
@@ -106,6 +115,19 @@ private val LEGACY_OWNER_MIGRATION = object : Migration(5, 6) {
         }
         updates.forEach { (id, payload) ->
             db.execSQL("UPDATE outbox SET payload = ? WHERE id = ?", arrayOf(payload, id))
+        }
+    }
+}
+
+/** Moves seeded jobs off the diagonal line used by earlier versions. No column changes. */
+private val SEED_POSITION_MIGRATION = object : Migration(6, 7) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        repeat(DoualaSeed.INTERVENTION_COUNT) { sequence ->
+            val (latitude, longitude) = DoualaSeed.position(sequence)
+            db.execSQL(
+                "UPDATE interventions SET latitude = ?, longitude = ? WHERE id = ?",
+                arrayOf<Any>(latitude, longitude, "job-${sequence + 1}"),
+            )
         }
     }
 }

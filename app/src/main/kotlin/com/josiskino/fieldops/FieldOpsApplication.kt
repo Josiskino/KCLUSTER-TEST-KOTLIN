@@ -1,6 +1,9 @@
 package com.josiskino.fieldops
 
 import android.app.Application
+import android.content.Context
+import android.content.pm.PackageManager
+import java.security.MessageDigest
 import com.josiskino.fieldops.data.FieldOpsData
 import com.josiskino.fieldops.domain.DeviceRegistration
 import com.josiskino.fieldops.domain.OperationsRepository
@@ -19,7 +22,11 @@ class FieldOpsApplication : Application() {
         super.onCreate()
         val scheduler = SyncScheduler(this)
         val connectivity = ConnectivityMonitor(this, scheduler::request)
-        val data = FieldOpsData(this, scheduler::request, BuildConfig.SYNC_SERVER_URL)
+        val data = FieldOpsData(
+            this, scheduler::request, BuildConfig.SYNC_SERVER_URL,
+            mapsApiKey = BuildConfig.GOOGLE_MAPS_API_KEY,
+            certificateSha1 = signingCertificateSha1(),
+        )
 
         startKoin {
             androidContext(this@FieldOpsApplication)
@@ -38,4 +45,13 @@ class FieldOpsApplication : Application() {
         scheduler.request()
         scheduler.scheduleRecovery()
     }
+}
+
+/** Uppercase hex SHA-1 of the signing certificate, as Google API key restrictions expect. */
+private fun Context.signingCertificateSha1(): String? = try {
+    val info = packageManager.getPackageInfo(packageName, PackageManager.GET_SIGNING_CERTIFICATES)
+    val signer = info.signingInfo?.apkContentsSigners?.firstOrNull() ?: return null
+    MessageDigest.getInstance("SHA-1").digest(signer.toByteArray()).joinToString("") { "%02X".format(it) }
+} catch (_: PackageManager.NameNotFoundException) {
+    null
 }

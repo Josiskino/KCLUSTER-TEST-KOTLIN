@@ -26,6 +26,19 @@ internal object DoualaSeed {
     )
     private val clients = listOf("City clinic", "District hospital", "Service desk", "Regional office")
 
+    /** Offsets of a few hundred metres that scatter the four jobs of a zone instead of aligning them. */
+    private val jobOffsets = listOf(0.0 to 0.0, 0.0031 to -0.0024, -0.0027 to -0.0035, 0.0018 to 0.0041)
+
+    const val INTERVENTION_COUNT = 24
+
+    /** Seeded position of `job-(sequence + 1)`. The demo backend uses the same table for routes. */
+    fun position(sequence: Int): Pair<Double, Double> {
+        val siteIndex = sequence / jobs.size
+        val site = sites[siteIndex]
+        val (latitude, longitude) = jobOffsets[(sequence % jobs.size + siteIndex) % jobOffsets.size]
+        return (site.latitude + latitude) to (site.longitude + longitude)
+    }
+
     suspend fun insert(dao: OperationsDao, now: Instant) {
         val zone = ZoneId.of("Africa/Douala")
         val today = now.atZone(zone).toLocalDate()
@@ -42,6 +55,7 @@ internal object DoualaSeed {
         val interventions = sites.flatMapIndexed { siteIndex, site ->
             jobs.mapIndexed { jobIndex, title ->
                 val sequence = siteIndex * jobs.size + jobIndex
+                val (latitude, longitude) = position(sequence)
                 InterventionRow(
                     id = "job-${sequence + 1}",
                     reference = "INT-${2041 + sequence}",
@@ -49,8 +63,8 @@ internal object DoualaSeed {
                     client = clients[jobIndex],
                     address = site.zone,
                     description = "Inspect the site, verify service, and record the outcome.",
-                    latitude = site.latitude + jobIndex * 0.0011,
-                    longitude = site.longitude + jobIndex * 0.0012,
+                    latitude = latitude,
+                    longitude = longitude,
                     scheduledAt = today.atTime(8 + jobIndex * 2, siteIndex * 7)
                         .atZone(zone).toInstant().toEpochMilli(),
                     priority = when (jobIndex) {

@@ -58,7 +58,7 @@ class FieldOpsMigrationTest {
             )
         }
 
-        helper.runMigrationsAndValidate(DB_NAME, 6, true, *FIELD_OPS_MIGRATIONS).use { db ->
+        helper.runMigrationsAndValidate(DB_NAME, 7, true, *FIELD_OPS_MIGRATIONS).use { db ->
             db.query("SELECT payload FROM outbox WHERE id = 'op-start'").use { rows ->
                 assertTrue(rows.moveToFirst())
                 val payload = JSONObject(rows.getString(0))
@@ -108,10 +108,34 @@ class FieldOpsMigrationTest {
             )
         }
 
-        helper.runMigrationsAndValidate(DB_NAME, 6, true, *FIELD_OPS_MIGRATIONS).use { db ->
+        helper.runMigrationsAndValidate(DB_NAME, 7, true, *FIELD_OPS_MIGRATIONS).use { db ->
             db.query("SELECT payload FROM outbox WHERE id = 'op-complete'").use { rows ->
                 assertTrue(rows.moveToFirst())
                 assertEquals("tech-4", JSONObject(rows.getString(0)).getString("previousTechnicianId"))
+            }
+        }
+    }
+
+    @Test
+    fun scattersSeededJobsAwayFromTheOldDiagonal() = runTest {
+        helper.createDatabase(DB_NAME, 6).use { db ->
+            db.execSQL(
+                """
+                INSERT INTO interventions VALUES (
+                    'job-2', 'INT-2042', 'Network outage inspection', 'District hospital', 'Bonapriso', 'Inspect',
+                    4.0256, 9.7073, 1000, 'URGENT', 'IN_PROGRESS', 'tech-1', 2000, 'SYNCED', 0, NULL, NULL, NULL
+                )
+                """.trimIndent(),
+            )
+        }
+
+        helper.runMigrationsAndValidate(DB_NAME, 7, true, *FIELD_OPS_MIGRATIONS).use { db ->
+            db.query("SELECT latitude, longitude, status FROM interventions WHERE id = 'job-2'").use { rows ->
+                assertTrue(rows.moveToFirst())
+                val (latitude, longitude) = DoualaSeed.position(1)
+                assertEquals(latitude, rows.getDouble(0), 1e-9)
+                assertEquals(longitude, rows.getDouble(1), 1e-9)
+                assertEquals("IN_PROGRESS", rows.getString(2))
             }
         }
     }

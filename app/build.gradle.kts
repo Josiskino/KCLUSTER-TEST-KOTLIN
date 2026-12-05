@@ -52,6 +52,8 @@ android {
         versionName = versionNameProperty
         manifestPlaceholders["googleMapsApiKey"] = mapsApiKey
         buildConfigField("boolean", "GOOGLE_MAPS_CONFIGURED", mapsApiKey.isNotEmpty().toString())
+        // The key is already public in the manifest; the app also uses it for in-app routes.
+        buildConfigField("String", "GOOGLE_MAPS_API_KEY", "\"$mapsApiKey\"")
         buildConfigField("String", "SYNC_SERVER_URL", "\"$syncServerUrl\"")
     }
     signingConfigs {

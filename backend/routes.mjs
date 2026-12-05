@@ -3,6 +3,16 @@ const sites = [
   [4.0924, 9.7395], [4.0488, 9.7510], [4.0740, 9.6724],
 ];
 
+// Same scatter as DoualaSeed.position so routes end at the seeded pins.
+const jobOffsets = [[0, 0], [0.0031, -0.0024], [-0.0027, -0.0035], [0.0018, 0.0041]];
+
+export function seededDestination(index) {
+  const siteIndex = Math.floor(index / 4);
+  const [lat, lon] = sites[siteIndex];
+  const [dLat, dLon] = jobOffsets[(index % 4 + siteIndex) % 4];
+  return { latitude: lat + dLat, longitude: lon + dLon };
+}
+
 export function validRouteRequest(request) {
   return request && /^job-([1-9]|1[0-9]|2[0-4])$/.test(request.interventionId) &&
     Number.isFinite(request.latitude) && Math.abs(request.latitude) <= 90 &&
@@ -21,8 +31,7 @@ export function googleRoutes(apiKey) {
     }
     if (++requests > 15) return null;
     const index = Number(interventionId.slice(4)) - 1;
-    const [lat, lon] = sites[Math.floor(index / 4)];
-    const destination = { latitude: lat + index % 4 * .0011, longitude: lon + index % 4 * .0012 };
+    const destination = seededDestination(index);
     const response = await fetch('https://routes.googleapis.com/directions/v2:computeRoutes', {
       method: 'POST',
       signal: AbortSignal.timeout(4500),
