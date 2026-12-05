@@ -1,81 +1,87 @@
 # FieldOps Android
 
-Native Kotlin and Jetpack Compose implementation of the FieldOps recruitment exercise. The app requires Android 10 or later and targets API 35. The build uses SDK Platform 36 for AndroidX compilation.
+Field application for the native Android recruitment exercise. Kotlin, Jetpack Compose, Material 3, Room, WorkManager, Maps Compose, CameraX, FCM and DataStore. Requires Android 10 or later, targets API 35 and compiles against SDK Platform 36.
 
-## Build and verify
+## Build
 
-With Android SDK Platform 36 and JDK 17+ installed, run:
+With Android SDK Platform 36 and JDK 17+ installed:
 
 ```sh
-./gradlew :domain:test :data:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+./gradlew :domain:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
 node --test backend/server.test.mjs
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-The debug app is identified by `com.josiskino.fieldops`. The seed runs transactionally on the first Room read and contains 24 interventions across six Douala zones, six technicians, and sample checklist rows. Start the app offline to see the technician's list and schematic map. Open a planned intervention, start it, and validate it. Room commits the status and queued operation together. Restore connectivity to let WorkManager drain the queue. Switch to Manager to inspect the updated metrics. Language and role selections are persisted by DataStore.
-
-## Google Maps setup
-
-Copy `.env.example` to `.env` and fill in `GOOGLE_MAPS_API_KEY`. Enable Maps SDK for Android for that key and authorize the APK's application ID and signing SHA-1. Run `./gradlew :app:signingReport` to find the debug fingerprint. The root `.env` is ignored. The Gradle build passes only this client key to the manifest. Keep server-side credentials separate.
-
-The map style resource hides basemap points of interest and transit icons. Intervention pins are rendered from Room. A build without a key uses the schematic map.
+The APK defaults to a standalone simulation. Room seeds 24 interventions across six Douala zones and six technicians on first run. See the [scenario delivery plan](docs/superpowers/plans/2026-12-05-fieldops-scenarios.md) for the baseline, implementation and remaining acceptance checks.
 
 ## Architecture
 
 | Module | Responsibility |
 | --- | --- |
-| `domain` | Kotlin models, repository ports, StateFlow-compatible data contracts, and pure KPI calculations |
-| `data` | Room schema and transactions, DataStore preferences, demo seed, and synchronization gateway adapters |
-| `app` | Compose screens, lifecycle-aware ViewModel state, Maps Compose, WorkManager, FCM, and Koin composition root |
+| `domain` | Kotlin domain types, repository ports, KPI and scheduling rules |
+| `data` | Room migrations and transactions, private evidence files, DataStore, seed and HTTP adapters |
+| `app` | Compose and ViewModels, Maps, CameraX, signature canvas, WorkManager, FCM and Glance |
+| `backend` | Loopback demo server, revisioned mutations, evidence uploads, event stream and push dispatch |
 
-The domain depends on neither Android nor an implementation module. The data module implements domain ports and maps persistence models to domain entities. The Compose layer sends events to a ViewModel and observes a single immutable state. Room is the source of truth for the intervention list, map, outbox and KPIs. The completion rate counts completed interventions over eligible interventions, excluding cancelled entries.
+Compose emits events and reads StateFlow. Room drives the list, map, detail, sync queue, supervision and home widget. The role selector changes the active workspace. The demo technician selected in Settings determines assignment visibility and push registration, independently of the displayed role. Both preferences survive restart.
 
-## Shared sync demo
+## Scenario 1 — Technician offline
 
-The default build uses a deterministic simulated acknowledgement on the device. To demonstrate distinct sessions, run the provided local Node server and build against it:
+1. Select Technician and a demo technician in Settings. The default technician is Paul.
+2. Enable airplane mode. Search or filter the list, open an intervention on the schematic map and start it from the list with a swipe or the detail button.
+3. Check all tasks and take a before or after photo. Save any observations. One photo is required and the second slot is optional.
+4. Enter the client's name, draw a signature, then hold to validate. The app writes the signature and the completed status with the outbox entry, then requests a confirmation haptic. Wait for the pending badge.
+5. Restart the app offline and verify the checklist, evidence and pending status.
+
+## Google Maps and routes
+
+Copy `.env.example` to `.env` and set `GOOGLE_MAPS_API_KEY`. Enable Maps SDK for Android and authorize the application's package and signing SHA-1. Run `./gradlew :app:signingReport` for the debug certificate. The key is injected into the Android manifest. Restrict the client key for the APKs that will use it. The root `.env` is ignored.
+
+Map styling hides default points of interest and transit icons. Pins use Room data. If Google Maps is unavailable, the app shows an offline schematic with seeded coordinates. The mission sheet can open directions in Google Maps.
+
+For an in-app driving line, run the shared backend with `FIELDOPS_ROUTES_API_KEY` set to a dedicated Routes API server key. Then open a mission from the technician map and choose **Show route**. The app requests foreground location on that action and displays the returned route, distance and duration. The local demo endpoint restricts destinations to seeded jobs and rate-limits requests. The Routes API key stays with the server and returned route coordinates remain in memory.
+
+## Scenarios 2 and 3 — Shared sync and supervision
+
+Run the loopback backend first, then install two isolated variants. Set a distinct `FIELDOPS_STATE_FILE` when starting a clean demo.
 
 ```sh
 node backend/server.mjs
 adb reverse tcp:8787 tcp:8787
 ./gradlew :app:assembleDebug -PfieldOps.serverUrl=http://127.0.0.1:8787
 adb install -r app/build/outputs/apk/debug/app-debug.apk
+./gradlew :app:assembleDebug -PfieldOps.serverUrl=http://127.0.0.1:8787 -PfieldOps.demoInstance=manager
+adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-The shared build uses application ID `com.josiskino.fieldops.shared` to isolate its data from the standalone demo. For two isolated sessions on one test device, build a second APK with the same server URL and `-PfieldOps.demoInstance=manager`. Its application ID is `com.josiskino.fieldops.manager`.
+The variants are `com.josiskino.fieldops.shared` and `com.josiskino.fieldops.manager`. For two USB devices, apply `adb -s DEVICE_ID reverse tcp:8787 tcp:8787` to each. An Android emulator can use `http://10.0.2.2:8787`.
 
-For multiple USB devices, run `adb -s DEVICE_ID reverse tcp:8787 tcp:8787` for each one. The Android emulator can use `http://10.0.2.2:8787` in its build. Turn the technician's network off, complete an intervention, and reload the app to verify the pending row. After reconnection, a foreground manager installation using the same server picks up the status on the next scheduled refresh. The server stores the current revision per intervention and deduplicates repeated operation IDs. Competing edits based on an old revision return HTTP 409. The sync queue shows both statuses and lets the user retry the local update against the current revision or discard the local queue for that intervention.
+- Return online after completing work in airplane mode. Android validates Internet connectivity and the app displays a transient banner and haptic on network loss and recovery. WorkManager drains queued operations and the in-app queue and local notification report progress. Before confirming a closure, the backend accepts idempotent photo and signature uploads.
+- The manager dashboard reacts to Room data. Online shared builds subscribe to a server event stream and pull acknowledged revisions on each notification and reconnection. The completion denominator excludes cancellations. The status distribution uses all interventions. Pending and error counts describe the current Room data.
+- Open the manager map, choose **Overdue**, and tap a zone or switch to **Technicians** and tap a technician. The technician sheet shows current assignments and the last activity from demo data. A scheduled synced intervention may be reassigned. A stale operation gets HTTP 409. The queue shows local and server statuses and the server assignment. Retry is available for compatible status and assignment revisions. Keeping the server retains the captured files locally.
+- Add **FieldOps · My day** through the launcher widget picker. The widget uses Room for the daily completion, next scheduled or urgent mission and pending count. It refreshes after app state and WorkManager changes.
 
-Use a fresh app installation and an unused server state file for a clean multi-device demo. The server accepts demo data on loopback and has no identity or production deployment configuration.
+## FCM setup and test
 
-## FCM test
+Register the variant application IDs in one Firebase project and put the matching `google-services.json` in `app/`. For multiple variant IDs, include a client entry per package in the file. Rebuild. The local Firebase configuration is ignored by Git.
 
-1. Create a Firebase Android app for `com.josiskino.fieldops` and place its `google-services.json` in `app/`. Rebuild and install the debug APK.
-2. Open Settings, allow notifications on Android 13+, then request and copy the test token. Registration is opt-in.
-3. From a trusted sender with permission to send messages to the same Firebase project, submit a high-priority **data-only** FCM HTTP v1 message. Use the following shape and replace the token with the device token.
-
-```json
-{
-  "message": {
-    "token": "DEVICE_TOKEN",
-    "android": { "priority": "high" },
-    "data": {
-      "kind": "urgent",
-      "title": "Urgent intervention",
-      "body": "Check the new assignment in FieldOps."
-    }
-  }
-}
+```sh
+npm ci --prefix backend
+FIELDOPS_FIREBASE_PROJECT=YOUR_PROJECT_ID node backend/server.mjs
 ```
 
-FieldOps uses a separate urgent channel with the requested vibration pattern. Keep FCM sender credentials outside the Android app and repository. The local demo can be built without Firebase configuration.
+The backend uses Google Application Default Credentials with permission to send FCM messages. In both installations, choose different demo technicians, opt into notifications and grant Android notification permission. The app obtains a token after opt-in and registers the installation and technician with the shared server. Registration is reconciled when opening the app, changing technician or rotating the token. Disabling push removes the registration on the next connected worker run.
 
-## Scope and current limits
+Reassign a scheduled intervention from the first technician to the second and wait for the server commit. The old technician receives a withdrawal. The new technician receives a high-priority assignment with **Accept** and **View on map** actions. Acceptance is independent of starting work and is queued for synchronization. Urgent alerts use a dedicated channel and vibration waveform. Android and user channel settings govern delivery and vibration. The Settings screen can also copy the token for a direct data-only FCM diagnostic.
 
-- The current milestone covers Flutter prototype parity and the native architecture. Checklist editing, photo and signature capture, manager reassignment, a production map tile archive, and the final screen recording remain scenario milestones.
-- The offline map is a schematic view of the seeded markers. The Google basemap is available online with an authorized Android SDK key. The schematic also serves as a fallback when the basemap fails to load.
-- The shared backend synchronizes demo status changes. The conflict actions apply to status revisions. FCM reception is wired for an opt-in test configuration, with a trusted sender supplied by the test setup.
-- Pending and error counts reflect this installation's outbox. The shared server distributes acknowledged statuses.
+## Verification
 
-## AI assistance
+Gradle domain and application unit tests, Android lint, debug assembly and all Node integration tests passed. A Samsung running Android 13 rendered the styled Google map. In airplane mode the technician checklist survived force-stop and relaunch. A shared backend reassignment sent an urgent alert and a withdrawal through Firebase to two separate installations on that phone. Notification actions were present on the urgent alert. Device verification of the action result, full photo and signature walkthrough, optional Routes endpoint and installed widget is pending.
 
-OpenAI Codex assisted with architecture planning, implementation, isolated read-only reviews, and verification.
+## Limits and AI assistance
+
+- The local server is a two-session demo with sample data. The test brief uses a role selector without accounts. A deployed multi-user service requires authenticated identities, server authorization and tenant scoping.
+- The offline map renders seeded positions on a schematic. Supervisor technician positions and last-activity timestamps are seeded, with no live GPS tracking. Pending work on an offline phone becomes visible to other devices after synchronization.
+- The app preserves evidence on a conflict and prevents a stale technician from replacing a newer assignment. Automatic field-by-field merge for concurrent schedule or evidence edits is pending.
+- The standalone build acknowledges writes locally. Shared testing requires the local server. In-app routes and targeted push require their separate server configuration.
+- OpenAI Codex assisted with planning, implementation, independent code reviews and verification.

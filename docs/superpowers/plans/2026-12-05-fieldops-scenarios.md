@@ -18,6 +18,16 @@
 | Supervision | Room-driven counts, completion, status distribution and per-technician bars. Demo server polled every five seconds in foreground. | Staleness, overdue grouping, technician sheet, clusters, assignment and realtime delivery. |
 | Android bonus | Dark theme. | Glance, optional Material You, predictive back, Compose tests and shared transition. |
 
+## Implementation checkpoint
+
+| Workstream | Delivered | Remaining acceptance work |
+| --- | --- | --- |
+| Workspace and cartography | Flutter-aligned Android navigation and typography, mission search and filters, swipe start, styled Google Maps and a Room-backed offline schematic with mission selection. Optional in-app Routes API and external directions. | Verify an in-app driving route with a dedicated server key. Evaluate a licensed geographic offline basemap. |
+| Technician workflow | Room-backed checklist and observations, before/after CameraX slots, Compose Canvas signature with name and time, guarded closure and atomic outbox. Existing rows survive upgrades. | Run camera capture and signature as one complete airplane-mode device walkthrough. Exercise per-job checklist templates and include signing coordinates only with an actual fix. |
+| Connectivity and sync | Validated network transitions, top banner and haptic, WorkManager progress, idempotent evidence uploads, preserved deferred completion on equivalent START conflict and assignment-safe conflict retry. | Automatic field-level merge of concurrent schedule and evidence edits. Verify a failed media recovery and progress on device. |
+| Supervisor and push | Room KPIs, live shared revisions, overdue filters and zone grouping, technician sheets, versioned reassignment, opt-in FCM token registration, and separate new and previous technician alerts. Android notification actions accept and open the mission on the map. | Track real last activity if the exercise goes beyond demo data. Verify all notification actions and vibration against device settings. |
+| Android bonus and delivery | Dark mode, Glance widget provider, debug APK and English commit history. | Confirm widget behavior on the launcher and record the final walkthrough of up to three minutes. Material You, predictive back and shared transitions are optional. |
+
 ## 1. Workspace and cartography
 
 - [ ] Match the Flutter Android navigation, role selector, typography, cards and light palette in `app/.../presentation` and `MainActivity.kt`. Preserve a sync destination and localized labels.
