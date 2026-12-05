@@ -1,0 +1,121 @@
+package com.josiskino.fieldops.data.local
+
+import androidx.room.Dao
+import androidx.room.Database
+import androidx.room.Entity
+import androidx.room.Index
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.PrimaryKey
+import androidx.room.Query
+import androidx.room.RoomDatabase
+import androidx.room.Update
+import kotlinx.coroutines.flow.Flow
+
+@Entity(tableName = "interventions")
+internal data class InterventionRow(
+    @PrimaryKey val id: String,
+    val reference: String,
+    val title: String,
+    val client: String,
+    val address: String,
+    val description: String,
+    val latitude: Double,
+    val longitude: Double,
+    val scheduledAt: Long,
+    val priority: String,
+    val status: String,
+    val technicianId: String,
+    val updatedAt: Long,
+    val syncState: String,
+    val serverRevision: Long = 0,
+    val photoUri: String? = null,
+    val signaturePath: String? = null,
+)
+
+@Entity(tableName = "technicians")
+internal data class TechnicianRow(
+    @PrimaryKey val id: String,
+    val name: String,
+    val zone: String,
+    val latitude: Double,
+    val longitude: Double,
+    val lastActivityAt: Long,
+)
+
+@Entity(tableName = "checklist", indices = [Index("interventionId")])
+internal data class ChecklistRow(
+    @PrimaryKey val id: String,
+    val interventionId: String,
+    val label: String,
+    val checked: Boolean,
+)
+
+@Entity(tableName = "outbox", indices = [Index(value = ["interventionId"], unique = true)])
+internal data class OutboxRow(
+    @PrimaryKey val id: String,
+    val interventionId: String,
+    val type: String,
+    val payload: String,
+    val baseRevision: Long,
+    val previousStatus: String,
+    val createdAt: Long,
+    val attempts: Int = 0,
+    val lastError: String? = null,
+    val remoteStatus: String? = null,
+    val remoteRevision: Long? = null,
+)
+
+@Dao
+internal interface OperationsDao {
+    @Query("SELECT * FROM interventions ORDER BY scheduledAt, id")
+    fun observeInterventions(): Flow<List<InterventionRow>>
+
+    @Query("SELECT * FROM technicians ORDER BY name")
+    fun observeTechnicians(): Flow<List<TechnicianRow>>
+
+    @Query("SELECT * FROM outbox ORDER BY createdAt, id")
+    fun observeOutbox(): Flow<List<OutboxRow>>
+
+    @Query("SELECT * FROM interventions WHERE id = :id")
+    suspend fun intervention(id: String): InterventionRow?
+
+    @Query("SELECT * FROM outbox WHERE id = :id")
+    suspend fun operation(id: String): OutboxRow?
+
+    @Query("SELECT * FROM outbox WHERE interventionId = :id")
+    suspend fun operationFor(id: String): OutboxRow?
+
+    @Query("SELECT * FROM outbox ORDER BY createdAt, id")
+    suspend fun operations(): List<OutboxRow>
+
+    @Query("DELETE FROM outbox WHERE id = :id")
+    suspend fun deleteOperation(id: String)
+
+    @Query("SELECT EXISTS(SELECT 1 FROM technicians)")
+    suspend fun hasSeed(): Boolean
+
+    @Insert
+    suspend fun insertInterventions(rows: List<InterventionRow>)
+
+    @Insert
+    suspend fun insertTechnicians(rows: List<TechnicianRow>)
+
+    @Insert
+    suspend fun insertChecklist(rows: List<ChecklistRow>)
+
+    @Update
+    suspend fun updateIntervention(row: InterventionRow)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun putOperation(row: OutboxRow)
+}
+
+@Database(
+    entities = [InterventionRow::class, TechnicianRow::class, ChecklistRow::class, OutboxRow::class],
+    version = 1,
+    exportSchema = true,
+)
+internal abstract class FieldOpsDatabase : RoomDatabase() {
+    abstract fun operations(): OperationsDao
+}

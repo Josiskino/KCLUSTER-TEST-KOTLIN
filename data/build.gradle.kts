@@ -30,3 +30,7 @@ dependencies {
     ksp("androidx.room:room-compiler:2.8.4")
     testImplementation(kotlin("test-junit"))
 }
+
+ksp {
+    arg("room.schemaLocation", project.layout.projectDirectory.dir("schemas").asFile.path)
+}
