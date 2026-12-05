@@ -23,7 +23,6 @@
     <string name="high">High</string>
     <string name="urgent">Urgent</string>
     <string name="start">Start intervention</string>
-    <string name="validate">Validate intervention</string>
     <string name="site">Site</string>
     <string name="instructions">Instructions</string>
     <string name="operations_overview">Operations overview</string>
@@ -36,7 +35,6 @@
     <string name="by_technician">By technician</string>
     <string name="technician_summary">%1$d / %2$d</string>
     <string name="sync_now">Sync now</string>
-    <string name="outbox_empty">All local changes are synced</string>
     <string name="change_start">Start</string>
     <string name="change_complete">Completion</string>
     <string name="attempt_count">Attempts: %1$d</string>
@@ -47,16 +45,14 @@
     <string name="language_system">System language</string>
     <string name="language_en">English</string>
     <string name="language_fr">Français</string>
-    <string name="done">Done</string>
     <string name="action_failed">Could not save the change</string>
     <string name="dismiss">Dismiss</string>
-    <string name="enable_push">Get FCM test token</string>
+    <string name="enable_push">Push notifications</string>
     <string name="push_unconfigured">Firebase is not configured for this build</string>
-    <string name="push_loading">Requesting the test token…</string>
+    <string name="push_loading">Enabling…</string>
     <string name="push_failed">Could not get the push token</string>
     <string name="copy_token">Copy token</string>
     <string name="token_copied">Token copied</string>
-    <string name="notification_permission">Allow notifications</string>
     <string name="sync_start">Sending saved changes</string>
     <string name="sync_result">Sent: %1$d · Retry: %2$d · Errors: %3$d</string>
     <string name="urgent_channel">Urgent interventions</string>
@@ -83,7 +79,6 @@
     <string name="photo_before">Before</string>
     <string name="photo_after">After</string>
     <string name="observations">Observations</string>
-    <string name="save_observations">Save observations</string>
     <string name="signed_by">Signed by %1$s</string>
     <string name="client_signature">Client signature</string>
     <string name="proof_ready">Checklist complete · Photos: %1$d</string>
@@ -92,7 +87,6 @@
     <string name="clear_signature">Clear signature</string>
     <string name="hold_to_validate">Hold to validate</string>
     <string name="continue_signature">Continue to signature</string>
-    <string name="closure_requirements">Complete the checklist and take at least one photo to sign.</string>
     <string name="sync_rejected">The server rejected this change. The local evidence is retained.</string>
     <string name="retry_send">Send again</string>
     <string name="discard_local">Discard local change</string>
@@ -106,7 +100,6 @@
     <string name="open_assignments">Open jobs: %1$d</string>
     <string name="confirm_reassignment">Reassign intervention</string>
     <string name="server_assigned_technician">Server assignment: %1$s</string>
-    <string name="disable_push">Disable push notifications</string>
     <string name="accept_intervention">Accept</string>
     <string name="assignment_accepted">Assignment accepted</string>
     <string name="view_on_map">View on map</string>
@@ -120,4 +113,37 @@
     <string name="route_loading">Finding route…</string>
     <string name="route_summary">%1$.1f km · %2$d min</string>
     <string name="clear_route">Clear route</string>
+    <string name="seed_job_inverter">Inverter maintenance</string>
+    <string name="seed_job_outage">Network outage inspection</string>
+    <string name="seed_job_router">Router replacement</string>
+    <string name="seed_job_audit">Agency network audit</string>
+    <string name="seed_client_clinic">City clinic</string>
+    <string name="seed_client_hospital">District hospital</string>
+    <string name="seed_client_desk">Service desk</string>
+    <string name="seed_client_office">Regional office</string>
+    <string name="seed_description">Inspect the site, verify service, and record the outcome.</string>
+    <string name="seed_check_access">Confirm site access</string>
+    <string name="seed_check_equipment">Verify equipment</string>
+    <string name="seed_check_result">Record test result</string>
+    <string name="directions">Directions</string>
+    <string name="retake_photo">Retake</string>
+    <string name="add_photo">Add photo</string>
+    <string name="observations_autosave">Saved automatically</string>
+    <string name="closure_photo_missing">Add at least one photo</string>
+    <string name="closure_ready">Ready for the client signature</string>
+    <string name="sync_up_to_date">Everything is up to date</string>
+    <string name="sync_up_to_date_detail">Changes made offline are sent automatically when the network returns.</string>
+    <string name="network_online">Online</string>
+    <string name="network_offline">Offline</string>
+    <string name="workspace">Workspace</string>
+    <string name="notifications">Notifications</string>
+    <string name="diagnostics">Diagnostics</string>
+    <string name="diagnostics_hint">Tools for testing push delivery.</string>
+    <string name="role_menu">Switch workspace</string>
+    <string name="overdue_badge">%1$d late</string>
+    <string name="on_track">On track</string>
+    <plurals name="closure_checklist_left">
+        <item quantity="one">%1$d checklist step left</item>
+        <item quantity="other">%1$d checklist steps left</item>
+    </plurals>
 </resources>

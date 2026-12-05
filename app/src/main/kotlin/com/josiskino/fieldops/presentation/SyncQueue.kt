@@ -1,6 +1,16 @@
 package com.josiskino.fieldops.presentation
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material3.Icon
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.style.TextAlign
+import com.josiskino.fieldops.domain.InterventionStatus
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -29,6 +39,7 @@ import com.josiskino.fieldops.domain.SyncProgress
 @Composable
 internal fun SyncQueue(
     state: WorkspaceUiState,
+    online: Boolean,
     progress: SyncProgress?,
     onSync: () -> Unit,
     onResolve: (String, ConflictResolution) -> Unit,
@@ -38,7 +49,15 @@ internal fun SyncQueue(
         modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        item { SectionHeading(stringResource(R.string.sync)) }
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) { SectionHeading(stringResource(R.string.sync)) }
+                StatusPill(
+                    stringResource(if (online) R.string.network_online else R.string.network_offline),
+                    if (online) InterventionStatus.COMPLETED.tone() else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
         if (progress != null) {
             item {
                 Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
@@ -58,12 +77,39 @@ internal fun SyncQueue(
                 }
             }
         }
-        item {
-            Button(onClick = onSync, enabled = progress == null, modifier = Modifier.fillMaxWidth()) {
-                Text(stringResource(R.string.sync_now))
+        if (state.outbox.isEmpty()) {
+            item {
+                Column(
+                    Modifier.fillMaxWidth().padding(vertical = 48.dp, horizontal = 24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(
+                        Icons.Default.CheckCircle,
+                        contentDescription = null,
+                        tint = InterventionStatus.COMPLETED.tone(),
+                        modifier = Modifier.size(48.dp),
+                    )
+                    Text(stringResource(R.string.sync_up_to_date), style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        stringResource(R.string.sync_up_to_date_detail),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+            }
+        } else {
+            item {
+                Button(
+                    onClick = onSync,
+                    enabled = progress == null && online,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                ) {
+                    Text(stringResource(R.string.sync_now))
+                }
             }
         }
-        if (state.outbox.isEmpty()) item { Text(stringResource(R.string.outbox_empty)) }
         items(state.outbox, key = { it.id }) { operation ->
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

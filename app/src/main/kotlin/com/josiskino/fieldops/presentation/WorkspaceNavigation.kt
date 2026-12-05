@@ -1,20 +1,16 @@
 package com.josiskino.fieldops.presentation
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -22,6 +18,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -36,7 +39,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role as AccessibilityRole
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.josiskino.fieldops.R
@@ -96,37 +98,43 @@ internal fun WorkspaceTabs(selected: WorkspacePane, role: Role, onSelect: (Works
     }
 }
 
+/** Compact workspace switch for the app bar. The full choice also lives in Settings. */
 @Composable
-internal fun RoleSelector(selected: Role, onSelect: (Role) -> Unit) {
+internal fun RoleMenu(selected: Role, onSelect: (Role) -> Unit) {
+    var open by remember { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(10.dp)
-    BoxWithConstraints(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
-            .background(colors.onSurface.copy(alpha = 0.07f), shape).padding(4.dp),
-    ) {
-        val segment = maxWidth / Role.entries.size
-        val thumbOffset by animateDpAsState(segment * selected.ordinal)
-        Box(Modifier.matchParentSize()) {
-            Box(Modifier.offset(x = thumbOffset).width(segment).fillMaxHeight().background(colors.primary, RoundedCornerShape(7.dp)))
+    Box {
+        Surface(
+            onClick = { open = true },
+            shape = RoundedCornerShape(20.dp),
+            color = colors.primary.copy(alpha = 0.10f),
+            contentColor = colors.primary,
+            modifier = Modifier.heightIn(min = 36.dp),
+        ) {
+            Row(
+                Modifier.padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(stringResource(selected.label()), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Icon(Icons.Default.ArrowDropDown, contentDescription = stringResource(R.string.role_menu))
+            }
         }
-        Row(Modifier.fillMaxWidth().selectableGroup()) {
+        DropdownMenu(open, onDismissRequest = { open = false }) {
             Role.entries.forEach { role ->
-                val active = role == selected
-                Box(
-                    Modifier.weight(1f).heightIn(min = 48.dp).clip(shape)
-                        .selectable(active, role = AccessibilityRole.Tab, onClick = { onSelect(role) }),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        stringResource(if (role == Role.TECHNICIAN) R.string.technician else R.string.manager),
-                        Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-                        color = if (active) colors.onPrimary else colors.onSurface,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        textAlign = TextAlign.Center,
-                    )
-                }
+                DropdownMenuItem(
+                    text = { Text(stringResource(role.label())) },
+                    leadingIcon = {
+                        if (role == selected) Icon(Icons.Default.Check, contentDescription = null)
+                        else Spacer(Modifier.size(24.dp))
+                    },
+                    onClick = {
+                        open = false
+                        if (role != selected) onSelect(role)
+                    },
+                )
             }
         }
     }
 }
+
+internal fun Role.label(): Int = if (this == Role.TECHNICIAN) R.string.technician else R.string.manager

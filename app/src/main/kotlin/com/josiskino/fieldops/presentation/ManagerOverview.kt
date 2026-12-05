@@ -4,6 +4,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -79,13 +80,13 @@ internal fun ManagerOverview(
                     Row(Modifier.fillMaxWidth().height(8.dp)) {
                         InterventionStatus.entries.forEach { status ->
                             val share = metrics.share(status)
-                            if (share > 0) Box(Modifier.height(8.dp).weight(share).background(status.color()))
+                            if (share > 0) Box(Modifier.height(8.dp).weight(share).background(status.tone()))
                         }
                     }
                 }
                 InterventionStatus.entries.forEach { status ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(stringResource(status.label()), color = status.color())
+                        Text(stringResource(status.label()), color = status.tone())
                         Text(metrics.byStatus.getValue(status).toString())
                     }
                 }
@@ -97,17 +98,30 @@ internal fun ManagerOverview(
             val individual = InterventionMetrics.from(assigned)
             val overdue = assigned.count { it.isOverdue(now) }
             MetricCard(Modifier.clickable { onTechnician(technician.id) }) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(technician.name, fontWeight = FontWeight.SemiBold)
-                    Text(stringResource(R.string.technician_summary, individual.completed, individual.eligible))
-                }
-                LinearProgressIndicator(progress = { individual.completion }, modifier = Modifier.fillMaxWidth())
-                if (overdue > 0) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    TechnicianAvatar(technician.name)
+                    Column(Modifier.weight(1f)) {
+                        Text(technician.name, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            technician.zone,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                     Text(
-                        stringResource(R.string.overdue_count, overdue),
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodySmall,
+                        stringResource(R.string.technician_summary, individual.completed, individual.eligible),
+                        style = MaterialTheme.typography.titleSmall,
                     )
+                }
+                LinearProgressIndicator(
+                    progress = { individual.completion },
+                    modifier = Modifier.fillMaxWidth(),
+                    drawStopIndicator = {},
+                )
+                if (overdue > 0) {
+                    StatusPill(stringResource(R.string.overdue_badge, overdue), overdueTone())
+                } else {
+                    StatusPill(stringResource(R.string.on_track), InterventionStatus.COMPLETED.tone())
                 }
             }
         }
@@ -137,12 +151,12 @@ private fun MetricCard(modifier: Modifier = Modifier, content: @Composable () ->
 }
 
 @Composable
-private fun InterventionStatus.color(): Color {
-    val colors = MaterialTheme.colorScheme
-    return when (this) {
-        InterventionStatus.SCHEDULED -> colors.secondary
-        InterventionStatus.IN_PROGRESS -> colors.primary
-        InterventionStatus.COMPLETED -> if (colors.surface == Color.White) Color(0xFF087658) else Color(0xFF7DDABA)
-        InterventionStatus.CANCELLED -> colors.error
+private fun TechnicianAvatar(name: String) {
+    val initials = name.split(' ', '.').filter { it.isNotBlank() }.take(2).joinToString("") { it.take(1).uppercase() }
+    Box(
+        Modifier.size(40.dp).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f), CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(initials, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
     }
 }

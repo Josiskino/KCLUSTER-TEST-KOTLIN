@@ -6,6 +6,19 @@ import android.graphics.BitmapFactory
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.material3.Icon
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.res.painterResource
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -16,7 +29,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -53,7 +65,13 @@ internal fun InterventionEvidencePanel(
     var requestedSlot by rememberSaveable { mutableStateOf<PhotoSlot?>(null) }
     var cameraSlot by remember { mutableStateOf<PhotoSlot?>(null) }
     var permissionDenied by remember { mutableStateOf(false) }
-    var observations by rememberSaveable(evidence.observations) { mutableStateOf(evidence.observations) }
+    var observations by rememberSaveable { mutableStateOf(evidence.observations) }
+    var stored by rememberSaveable { mutableStateOf(evidence.observations) }
+    LaunchedEffect(evidence.observations) {
+        // Adopt stored text only when the field has no unsaved edits, so typing during a save is kept.
+        if (observations == stored) observations = evidence.observations
+        stored = evidence.observations
+    }
     val requestCamera = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         cameraSlot = requestedSlot.takeIf { granted }
         permissionDenied = !granted
@@ -68,41 +86,46 @@ internal fun InterventionEvidencePanel(
                     Triple(PhotoSlot.BEFORE, R.string.photo_before, evidence.beforePhotoId),
                     Triple(PhotoSlot.AFTER, R.string.photo_after, evidence.afterPhotoId),
                 ).forEach { (slot, labelId, id) ->
-                    val label = stringResource(labelId)
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        if (id != null) EvidenceImage(id, label, loadEvidenceFile)
-                        if (editable) {
-                            OutlinedButton(
-                                onClick = {
-                                    permissionDenied = false
-                                    if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
-                                        PackageManager.PERMISSION_GRANTED
-                                    ) {
-                                        cameraSlot = slot
-                                    } else {
-                                        requestedSlot = slot
-                                        requestCamera.launch(Manifest.permission.CAMERA)
-                                    }
-                                },
-                                modifier = Modifier.fillMaxWidth(),
-                            ) { Text(label) }
-                        }
-                    }
+                    PhotoTile(
+                        label = stringResource(labelId),
+                        photoId = id,
+                        editable = editable,
+                        load = loadEvidenceFile,
+                        modifier = Modifier.weight(1f),
+                        onCapture = {
+                            permissionDenied = false
+                            if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
+                                PackageManager.PERMISSION_GRANTED
+                            ) {
+                                cameraSlot = slot
+                            } else {
+                                requestedSlot = slot
+                                requestCamera.launch(Manifest.permission.CAMERA)
+                            }
+                        },
+                    )
                 }
             }
             if (permissionDenied) Text(stringResource(R.string.camera_permission_denied), color = MaterialTheme.colorScheme.error)
             if (editable) {
+                val saveObservations by rememberUpdatedState(onSaveObservations)
+                val saved by rememberUpdatedState(evidence.observations)
+                LaunchedEffect(observations) {
+                    if (observations == saved) return@LaunchedEffect
+                    delay(800)
+                    saveObservations(observations)
+                }
+                DisposableEffect(Unit) {
+                    onDispose { if (observations != saved) saveObservations(observations) }
+                }
                 OutlinedTextField(
                     value = observations,
                     onValueChange = { observations = it.take(1_000) },
                     label = { Text(stringResource(R.string.observations)) },
+                    supportingText = { Text(stringResource(R.string.observations_autosave)) },
                     modifier = Modifier.fillMaxWidth(),
                     minLines = 2,
                 )
-                OutlinedButton(
-                    onClick = { onSaveObservations(observations) },
-                    enabled = evidence.observations != observations,
-                ) { Text(stringResource(R.string.save_observations)) }
             } else if (evidence.observations.isNotBlank()) {
                 Text(stringResource(R.string.observations), style = MaterialTheme.typography.titleMedium)
                 Text(evidence.observations)
@@ -111,7 +134,12 @@ internal fun InterventionEvidencePanel(
             val signer = evidence.signer
             if (signatureId != null && signer != null) {
                 Text(stringResource(R.string.signed_by, signer))
-                EvidenceImage(signatureId, stringResource(R.string.client_signature), loadEvidenceFile)
+                EvidenceImage(
+                    signatureId,
+                    stringResource(R.string.client_signature),
+                    loadEvidenceFile,
+                    Modifier.fillMaxWidth().height(100.dp).clip(RoundedCornerShape(8.dp)),
+                )
             }
         }
     }
@@ -128,7 +156,56 @@ internal fun InterventionEvidencePanel(
 }
 
 @Composable
-private fun EvidenceImage(id: String, label: String, load: suspend (String) -> ByteArray?) {
+private fun PhotoTile(
+    label: String,
+    photoId: String?,
+    editable: Boolean,
+    load: suspend (String) -> ByteArray?,
+    onCapture: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(12.dp)
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Box(
+            Modifier.fillMaxWidth().height(120.dp).clip(shape)
+                .background(colors.surfaceContainer)
+                .border(1.dp, colors.outlineVariant, shape)
+                .clickable(enabled = editable, onClickLabel = label, onClick = onCapture),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (photoId != null) {
+                EvidenceImage(photoId, label, load, Modifier.matchParentSize(), ContentScale.Crop)
+            } else {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Icon(
+                        painterResource(R.drawable.ic_photo_camera),
+                        contentDescription = null,
+                        tint = if (editable) colors.primary else colors.onSurfaceVariant,
+                    )
+                    if (editable) Text(stringResource(R.string.add_photo), style = MaterialTheme.typography.labelMedium)
+                }
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(label, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
+            if (editable && photoId != null) {
+                TextButton(onClick = onCapture, contentPadding = PaddingValues(horizontal = 8.dp)) {
+                    Text(stringResource(R.string.retake_photo))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EvidenceImage(
+    id: String,
+    label: String,
+    load: suspend (String) -> ByteArray?,
+    modifier: Modifier = Modifier,
+    scale: ContentScale = ContentScale.Fit,
+) {
     val bitmap by produceState<ImageBitmap?>(initialValue = null, key1 = id) {
         value = withContext(Dispatchers.IO) {
             load(id)?.let { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() }
@@ -138,8 +215,8 @@ private fun EvidenceImage(id: String, label: String, load: suspend (String) -> B
         Image(
             it,
             contentDescription = label,
-            modifier = Modifier.fillMaxWidth().height(100.dp).clip(RoundedCornerShape(8.dp)),
-            contentScale = ContentScale.Fit,
+            modifier = modifier,
+            contentScale = scale,
         )
     }
 }

@@ -30,6 +30,7 @@ import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
 import com.josiskino.fieldops.MainActivity
 import com.josiskino.fieldops.R
+import com.josiskino.fieldops.presentation.SeedText
 import com.josiskino.fieldops.domain.InterventionMetrics
 import com.josiskino.fieldops.domain.InterventionStatus
 import com.josiskino.fieldops.domain.OperationsRepository
@@ -81,7 +82,7 @@ internal class FieldOpsWidget : GlanceAppWidget() {
                 WidgetText(context.getString(R.string.widget_pending, pending))
                 if (next != null) {
                     WidgetText(
-                        "${context.getString(if (urgent != null) R.string.urgent else R.string.widget_next)} · ${next.title}",
+                        "${context.getString(if (urgent != null) R.string.urgent else R.string.widget_next)} · ${SeedText.localize(context, next.title)}",
                         emphasis = true,
                     )
                 }

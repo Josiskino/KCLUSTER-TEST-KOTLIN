@@ -1,6 +1,16 @@
 package com.josiskino.fieldops.presentation
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import com.josiskino.fieldops.domain.InterventionStatus
+import com.josiskino.fieldops.domain.Priority
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -31,7 +41,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.google.android.gms.maps.CameraUpdateFactory
-import com.google.android.gms.maps.model.BitmapDescriptorFactory
 import com.google.android.gms.maps.model.CameraPosition
 import com.google.android.gms.maps.model.LatLng
 import com.google.android.gms.maps.model.LatLngBounds
@@ -39,7 +48,6 @@ import com.google.android.gms.maps.model.MapStyleOptions
 import com.google.maps.android.compose.GoogleMap
 import com.google.maps.android.compose.MapProperties
 import com.google.maps.android.compose.MapUiSettings
-import com.google.maps.android.compose.Marker
 import com.google.maps.android.compose.MarkerComposable
 import com.google.maps.android.compose.Polyline
 import com.google.maps.android.compose.rememberCameraPositionState
@@ -57,16 +65,21 @@ internal data class FieldMapPin(
     val longitude: Double,
     val tone: PinTone,
     val count: Int? = null,
+    val urgent: Boolean = false,
+    val alerts: Int = 0,
     val onSelect: () -> Unit,
 )
 
-internal enum class PinTone(val hue: Float) {
-    SCHEDULED(BitmapDescriptorFactory.HUE_VIOLET),
-    IN_PROGRESS(BitmapDescriptorFactory.HUE_ORANGE),
-    COMPLETED(BitmapDescriptorFactory.HUE_GREEN),
-    CANCELLED(BitmapDescriptorFactory.HUE_RED),
-    OVERDUE(BitmapDescriptorFactory.HUE_RED),
-    TECHNICIAN(BitmapDescriptorFactory.HUE_AZURE),
+internal enum class PinTone { SCHEDULED, IN_PROGRESS, COMPLETED, CANCELLED, OVERDUE, TECHNICIAN }
+
+@Composable
+internal fun PinTone.color(): Color = when (this) {
+    PinTone.SCHEDULED -> InterventionStatus.SCHEDULED.tone()
+    PinTone.IN_PROGRESS -> InterventionStatus.IN_PROGRESS.tone()
+    PinTone.COMPLETED -> InterventionStatus.COMPLETED.tone()
+    PinTone.CANCELLED -> InterventionStatus.CANCELLED.tone()
+    PinTone.OVERDUE -> overdueTone()
+    PinTone.TECHNICIAN -> MaterialTheme.colorScheme.onSurface
 }
 
 @Composable
@@ -77,9 +90,15 @@ internal fun InterventionsMap(
     onSelect: (String) -> Unit,
 ) {
     val pins = items.map { job ->
-        FieldMapPin(job.id, job.title, job.latitude, job.longitude, PinTone.valueOf(job.status.name)) { onSelect(job.id) }
+        FieldMapPin(
+            job.id, seedText(job.title), job.latitude, job.longitude, PinTone.valueOf(job.status.name),
+            urgent = job.priority == Priority.URGENT && job.status.isOpen(),
+        ) { onSelect(job.id) }
     }
-    FieldMap(pins, online, route)
+    Box(Modifier.fillMaxSize()) {
+        FieldMap(pins, online, route)
+        StatusLegend(Modifier.align(Alignment.BottomStart).padding(12.dp))
+    }
 }
 
 @Composable
@@ -143,7 +162,7 @@ private fun OnlineMap(items: List<FieldMapPin>, route: DrivingRoute?) {
                 val marker = rememberUpdatedMarkerState(position = LatLng(pin.latitude, pin.longitude))
                 if (pin.count != null) {
                     MarkerComposable(
-                        pin.count, pin.tone,
+                        pin.count, pin.tone, pin.alerts,
                         state = marker,
                         title = pin.label,
                         onClick = { pin.onSelect(); true },
@@ -151,13 +170,15 @@ private fun OnlineMap(items: List<FieldMapPin>, route: DrivingRoute?) {
                         ZonePin(pin)
                     }
                 } else {
-                    val icon = remember(pin.tone) { BitmapDescriptorFactory.defaultMarker(pin.tone.hue) }
-                    Marker(
+                    MarkerComposable(
+                        pin.tone, pin.urgent,
                         state = marker,
                         title = pin.label,
-                        icon = icon,
+                        anchor = Offset(0.5f, 1f),
                         onClick = { pin.onSelect(); true },
-                    )
+                    ) {
+                        StatusMarker(pin)
+                    }
                 }
             }
         }
@@ -194,11 +215,7 @@ private fun OfflineMap(items: List<FieldMapPin>) {
                 modifier = Modifier.offset(x = (maxWidth - 48.dp) * x, y = (maxHeight - 48.dp) * y).size(48.dp),
             ) {
                 if (pin.count == null) {
-                    Icon(
-                        Icons.Default.LocationOn,
-                        pin.label,
-                        tint = if (pin.tone == PinTone.OVERDUE) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-                    )
+                    StatusMarker(pin)
                 } else {
                     ZonePin(pin)
                 }
@@ -211,14 +228,65 @@ private fun OfflineMap(items: List<FieldMapPin>) {
 private fun ZonePin(pin: FieldMapPin) {
     val colors = MaterialTheme.colorScheme
     val danger = pin.tone == PinTone.OVERDUE
-    Surface(
-        shape = CircleShape,
-        color = if (danger) colors.error else colors.primary,
-        contentColor = if (danger) colors.onError else colors.onPrimary,
-        modifier = Modifier.size(38.dp),
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            Text(pin.count.toString(), style = MaterialTheme.typography.labelLarge)
+    Box(Modifier.size(48.dp)) {
+        Surface(
+            shape = CircleShape,
+            color = if (danger) colors.error else colors.surface,
+            contentColor = if (danger) colors.onError else colors.onSurface,
+            border = if (danger) null else BorderStroke(2.dp, colors.primary),
+            shadowElevation = 2.dp,
+            modifier = Modifier.align(Alignment.BottomStart).size(40.dp),
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Text(pin.count.toString(), style = MaterialTheme.typography.labelLarge)
+            }
+        }
+        if (pin.alerts > 0) {
+            Surface(
+                shape = CircleShape,
+                color = colors.error,
+                contentColor = colors.onError,
+                modifier = Modifier.align(Alignment.TopEnd).size(20.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Text(pin.alerts.toString(), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StatusMarker(pin: FieldMapPin) {
+    val tone = pin.tone.color()
+    Box(Modifier.size(44.dp), contentAlignment = Alignment.TopCenter) {
+        Icon(Icons.Default.LocationOn, contentDescription = pin.label, tint = tone, modifier = Modifier.size(44.dp))
+        Box(
+            Modifier.padding(top = 9.dp).size(14.dp).background(MaterialTheme.colorScheme.surface, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (pin.urgent) {
+                Text("!", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Black)
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun StatusLegend(modifier: Modifier = Modifier) {
+    Surface(modifier, shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f), shadowElevation = 2.dp) {
+        FlowRow(
+            Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            listOf(InterventionStatus.SCHEDULED, InterventionStatus.IN_PROGRESS, InterventionStatus.COMPLETED).forEach { status ->
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Box(Modifier.size(10.dp).background(status.tone(), CircleShape))
+                    Text(stringResource(status.label()), style = MaterialTheme.typography.labelSmall)
+                }
+            }
         }
     }
 }

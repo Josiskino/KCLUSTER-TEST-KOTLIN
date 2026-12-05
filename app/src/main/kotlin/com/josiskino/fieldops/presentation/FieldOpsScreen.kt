@@ -133,6 +133,11 @@ fun FieldOpsScreen(
                 },
                 actions = {
                     if (selection == null) {
+                        RoleMenu(state.role) { role ->
+                            pane = WorkspacePane.OPERATIONS
+                            route = null
+                            model.selectRole(role)
+                        }
                         IconButton(onClick = { showSettings = true }) {
                             Icon(Icons.Default.Settings, stringResource(R.string.settings))
                         }
@@ -166,11 +171,6 @@ fun FieldOpsScreen(
                         onComplete = { model.complete(selection.id, it) },
                     )
                 } else {
-                    RoleSelector(state.role) { role ->
-                        pane = WorkspacePane.OPERATIONS
-                        route = null
-                        model.selectRole(role)
-                    }
                     val currentRoute = route
                     if (online && currentRoute != null && pane == WorkspacePane.MAP && state.role == Role.TECHNICIAN) {
                         Row(
@@ -205,7 +205,7 @@ fun FieldOpsScreen(
                                     mapSelectionId = it
                                 }
                             }
-                                WorkspacePane.SYNC -> SyncQueue(state, syncProgress, model::sync, model::resolve)
+                                WorkspacePane.SYNC -> SyncQueue(state, online, syncProgress, model::sync, model::resolve)
                             }
                         }
                     }
@@ -266,6 +266,12 @@ fun FieldOpsScreen(
 
     if (showSettings) {
         WorkspaceSettings(
+            state.role,
+            { role ->
+                pane = WorkspacePane.OPERATIONS
+                route = null
+                model.selectRole(role)
+            },
             state.language,
             model::selectLanguage,
             state.technicians.firstOrNull { it.id == state.technicianId },

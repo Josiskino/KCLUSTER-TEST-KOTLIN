@@ -1,9 +1,24 @@
 package com.josiskino.fieldops.presentation
 
 import androidx.annotation.StringRes
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
+import androidx.core.net.toUri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -81,7 +96,7 @@ private fun SyncState.label(): Int = when (this) {
 }
 
 @StringRes
-private fun Priority.label(): Int = when (this) {
+internal fun Priority.label(): Int = when (this) {
     Priority.NORMAL -> R.string.normal
     Priority.HIGH -> R.string.high
     Priority.URGENT -> R.string.urgent
@@ -91,12 +106,13 @@ private fun Priority.label(): Int = when (this) {
 internal fun InterventionCard(intervention: Intervention, onClick: () -> Unit) {
     val locale = LocalConfiguration.current.locales[0]
     val time = DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT)
-        .withLocale(locale).withZone(ZoneId.of("Africa/Douala")).format(intervention.scheduledAt)
+        .withLocale(locale).withZone(DOUALA).format(intervention.scheduledAt)
+    val accent = intervention.priority.tone()
     Card(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        border = BorderStroke(1.dp, accent?.copy(alpha = 0.45f) ?: MaterialTheme.colorScheme.outlineVariant),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
     ) {
         Row(
@@ -110,8 +126,12 @@ internal fun InterventionCard(intervention: Intervention, onClick: () -> Unit) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.labelMedium,
                 )
-                Text(intervention.title, style = MaterialTheme.typography.titleMedium)
-                Text(intervention.address, style = MaterialTheme.typography.bodyMedium)
+                Text(intervention.displayTitle, style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "${intervention.displayClient} · ${intervention.address}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 InterventionBadges(intervention)
             }
             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
@@ -121,32 +141,45 @@ internal fun InterventionCard(intervention: Intervention, onClick: () -> Unit) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun InterventionBadges(intervention: Intervention) {
+internal fun InterventionBadges(intervention: Intervention, showPriority: Boolean = true) {
     val colors = MaterialTheme.colorScheme
-    val statusColor = when (intervention.status) {
-        InterventionStatus.SCHEDULED, InterventionStatus.CANCELLED -> colors.onSurfaceVariant
-        InterventionStatus.IN_PROGRESS -> colors.primary
-        InterventionStatus.COMPLETED -> if (isSystemInDarkTheme()) Color(0xFF7DDABA) else Color(0xFF087658)
-    }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        StatusPill(stringResource(intervention.status.label()), statusColor)
+        val priority = intervention.priority.tone()
+        if (showPriority && priority != null && intervention.status.isOpen()) {
+            StatusPill(
+                stringResource(intervention.priority.label()),
+                priority,
+                icon = if (intervention.priority == Priority.URGENT) Icons.Default.Warning else null,
+            )
+        }
+        StatusPill(stringResource(intervention.status.label()), intervention.status.tone())
         if (intervention.syncState != SyncState.SYNCED) {
             StatusPill(
                 stringResource(intervention.syncState.label()),
-                if (intervention.syncState == SyncState.ERROR) colors.error else colors.primary,
+                if (intervention.syncState == SyncState.ERROR) colors.error else colors.onSurfaceVariant,
             )
         }
     }
 }
 
+internal fun InterventionStatus.isOpen() =
+    this == InterventionStatus.SCHEDULED || this == InterventionStatus.IN_PROGRESS
+
 @Composable
-private fun StatusPill(label: String, tint: Color) {
+internal fun StatusPill(label: String, tint: Color, icon: ImageVector? = null) {
     Surface(
         shape = MaterialTheme.shapes.extraLarge,
-        color = tint.copy(alpha = 0.10f),
+        color = tint.copy(alpha = 0.12f),
         contentColor = tint,
     ) {
-        Text(label, Modifier.padding(horizontal = 10.dp, vertical = 5.dp), style = MaterialTheme.typography.labelMedium)
+        Row(
+            Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            if (icon != null) Icon(icon, contentDescription = null, modifier = Modifier.size(14.dp))
+            Text(label, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+        }
     }
 }
 
@@ -164,8 +197,9 @@ internal fun InterventionDetails(
     onComplete: (ClientSignature) -> Unit,
 ) {
     val locale = LocalConfiguration.current.locales[0]
-    val time = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM)
-        .withLocale(locale).withZone(ZoneId.of("Africa/Douala")).format(intervention.scheduledAt)
+    val context = LocalContext.current
+    val time = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT)
+        .withLocale(locale).withZone(DOUALA).format(intervention.scheduledAt)
     val feedback = LocalHapticFeedback.current
     var showSignature by remember(intervention.id) { mutableStateOf(false) }
     var awaitingCompletion by remember(intervention.id) { mutableStateOf(false) }
@@ -177,57 +211,96 @@ internal fun InterventionDetails(
         }
     }
 
-    Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Text(intervention.reference, style = MaterialTheme.typography.labelLarge)
-        SectionHeading(intervention.title)
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(time, style = MaterialTheme.typography.bodyMedium)
-            Text(stringResource(intervention.priority.label()), style = MaterialTheme.typography.bodyMedium)
-        }
-        InterventionBadges(intervention)
-        if (intervention.acceptedAt != null) Text(
-            stringResource(R.string.assignment_accepted),
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.primary,
-        )
-        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(stringResource(R.string.site), style = MaterialTheme.typography.titleMedium)
-                Text(intervention.client)
-                Text(intervention.address)
-                Text(stringResource(R.string.instructions), style = MaterialTheme.typography.titleMedium)
-                Text(intervention.description)
-            }
-        }
-        val editable = canEdit && intervention.syncState != SyncState.ERROR
-        if (editable && intervention.status == InterventionStatus.SCHEDULED) {
-            Button(onClick = onStart, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.start)) }
-        }
-        if (checklist != null && checklist.isNotEmpty() && intervention.status != InterventionStatus.SCHEDULED) {
-            ChecklistCard(
-                items = checklist,
-                enabled = editable && intervention.status == InterventionStatus.IN_PROGRESS,
-                onChange = onChecklistChange,
+    val editable = canEdit && intervention.syncState != SyncState.ERROR
+    val canStart = editable && intervention.status == InterventionStatus.SCHEDULED
+    val inProgress = editable && intervention.status == InterventionStatus.IN_PROGRESS
+    val remaining = checklist?.count { !it.checked } ?: 0
+    val ready = checklist != null && remaining == 0 && evidence.photoCount > 0
+
+    Column(Modifier.fillMaxSize()) {
+        Column(
+            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                "${intervention.reference} · $time",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-        }
-        val inProgress = editable && intervention.status == InterventionStatus.IN_PROGRESS
-        if (inProgress || evidence.photoCount > 0 || evidence.signatureId != null) {
-            InterventionEvidencePanel(evidence, inProgress, onPhoto, onSaveObservations, loadEvidenceFile)
-        }
-        if (inProgress) {
-            val ready = checklist?.all { it.checked } == true && evidence.photoCount > 0
-            Button(
-                enabled = ready,
-                onClick = { showSignature = true },
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(stringResource(R.string.continue_signature))
+            SectionHeading(intervention.displayTitle)
+            InterventionBadges(intervention)
+            if (intervention.acceptedAt != null) Text(
+                stringResource(R.string.assignment_accepted),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(stringResource(R.string.site), style = MaterialTheme.typography.titleMedium)
+                    Text(intervention.displayClient)
+                    Text(intervention.address, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    OutlinedButton(
+                        onClick = { context.openDirections(intervention.latitude, intervention.longitude) },
+                        contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
+                    ) {
+                        Icon(
+                            painterResource(R.drawable.ic_directions),
+                            contentDescription = null,
+                            modifier = Modifier.size(ButtonDefaults.IconSize),
+                        )
+                        Spacer(Modifier.width(ButtonDefaults.IconSpacing))
+                        Text(stringResource(R.string.directions))
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Text(stringResource(R.string.instructions), style = MaterialTheme.typography.titleMedium)
+                    Text(intervention.displayDescription)
+                }
             }
-            if (!ready) {
-                Text(stringResource(R.string.closure_requirements), style = MaterialTheme.typography.bodySmall)
+            if (checklist != null && checklist.isNotEmpty() && intervention.status != InterventionStatus.SCHEDULED) {
+                ChecklistCard(
+                    items = checklist,
+                    enabled = inProgress,
+                    onChange = onChecklistChange,
+                )
+            }
+            if (inProgress || evidence.photoCount > 0 || evidence.signatureId != null) {
+                InterventionEvidencePanel(evidence, inProgress, onPhoto, onSaveObservations, loadEvidenceFile)
+            }
+        }
+        if (canStart || inProgress) {
+            Surface(color = MaterialTheme.colorScheme.surface, shadowElevation = 6.dp) {
+                Column(
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    if (inProgress) {
+                        val hint = if (ready) {
+                            stringResource(R.string.closure_ready)
+                        } else {
+                            listOfNotNull(
+                                pluralStringResource(R.plurals.closure_checklist_left, remaining, remaining)
+                                    .takeIf { remaining > 0 },
+                                stringResource(R.string.closure_photo_missing).takeIf { evidence.photoCount == 0 },
+                            ).joinToString(" · ")
+                        }
+                        Text(
+                            hint,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (ready) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Button(
+                            enabled = ready,
+                            onClick = { showSignature = true },
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                        ) {
+                            Text(stringResource(R.string.continue_signature))
+                        }
+                    } else {
+                        Button(onClick = onStart, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
+                            Text(stringResource(R.string.start))
+                        }
+                    }
+                }
             }
         }
     }
@@ -257,7 +330,11 @@ private fun ChecklistCard(
                 Text(stringResource(R.string.checklist), style = MaterialTheme.typography.titleMedium)
                 Text(stringResource(R.string.technician_summary, completed, items.size))
             }
-            LinearProgressIndicator(progress = { completed.toFloat() / items.size }, modifier = Modifier.fillMaxWidth())
+            LinearProgressIndicator(
+                progress = { completed.toFloat() / items.size },
+                modifier = Modifier.fillMaxWidth(),
+                drawStopIndicator = {},
+            )
             items.forEach { item ->
                 Row(
                     Modifier.fillMaxWidth()
@@ -267,9 +344,26 @@ private fun ChecklistCard(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Checkbox(item.checked, onCheckedChange = null, enabled = enabled)
-                    Text(item.label, style = MaterialTheme.typography.bodyMedium)
+                    Text(item.displayLabel, style = MaterialTheme.typography.bodyMedium)
                 }
             }
+        }
+    }
+}
+
+internal val DOUALA: ZoneId = ZoneId.of("Africa/Douala")
+
+/** Opens turn-by-turn directions in Google Maps, or any app that handles a geo link. */
+internal fun Context.openDirections(latitude: Double, longitude: Double) {
+    val navigation = Intent(Intent.ACTION_VIEW, "google.navigation:q=$latitude,$longitude".toUri())
+    val fallback = Intent(Intent.ACTION_VIEW, "geo:$latitude,$longitude?q=$latitude,$longitude".toUri())
+    try {
+        startActivity(navigation)
+    } catch (_: ActivityNotFoundException) {
+        try {
+            startActivity(fallback)
+        } catch (_: ActivityNotFoundException) {
+            // No map application is installed.
         }
     }
 }

@@ -17,6 +17,9 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -34,7 +37,11 @@ import java.time.Instant
 import kotlin.math.roundToInt
 
 private enum class ManagerMapFilter(@param:StringRes val label: Int) {
-    ALL(R.string.filter_all), OVERDUE(R.string.overdue), ERRORS(R.string.error_count), TECHNICIANS(R.string.technicians)
+    ALL(R.string.filter_all), OVERDUE(R.string.overdue), ERRORS(R.string.error_count)
+}
+
+private enum class ManagerMapView(@param:StringRes val label: Int) {
+    INTERVENTIONS(R.string.interventions), TECHNICIANS(R.string.technicians)
 }
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
@@ -46,35 +53,47 @@ internal fun ManagerMap(
     onTechnician: (String) -> Unit,
     onIntervention: (String) -> Unit,
 ) {
+    var view by rememberSaveable { mutableStateOf(ManagerMapView.INTERVENTIONS) }
     var filter by rememberSaveable { mutableStateOf(ManagerMapFilter.ALL) }
     var zone by rememberSaveable { mutableStateOf<String?>(null) }
     val interventions = when (filter) {
         ManagerMapFilter.ALL -> state.interventions
         ManagerMapFilter.OVERDUE -> state.interventions.filter { it.isOverdue(now) }
         ManagerMapFilter.ERRORS -> state.interventions.filter { it.syncState == SyncState.ERROR }
-        ManagerMapFilter.TECHNICIANS -> emptyList()
     }
-    val pins = if (filter == ManagerMapFilter.TECHNICIANS) {
+    val pins = if (view == ManagerMapView.TECHNICIANS) {
         state.technicians.map { tech ->
             FieldMapPin(tech.id, tech.name, tech.latitude, tech.longitude, PinTone.TECHNICIAN) { onTechnician(tech.id) }
         }
     } else {
         interventions.groupBy { it.address }.map { (address, jobs) ->
-            val urgent = filter == ManagerMapFilter.ERRORS || jobs.any { it.isOverdue(now) }
+            // Zones stay neutral; a red badge counts the overdue work so only real problems stand out.
             FieldMapPin(
                 address, address, jobs.map { it.latitude }.average(), jobs.map { it.longitude }.average(),
-                if (urgent) PinTone.OVERDUE else PinTone.SCHEDULED,
+                if (filter == ManagerMapFilter.ERRORS) PinTone.OVERDUE else PinTone.SCHEDULED,
                 count = jobs.size,
+                alerts = if (filter == ManagerMapFilter.ERRORS) 0 else jobs.count { it.isOverdue(now) },
             ) { zone = address }
         }
     }
     Column(Modifier.fillMaxSize()) {
-        FlowRow(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            ManagerMapFilter.entries.forEach { entry ->
-                FilterChip(filter == entry, { filter = entry }, label = { Text(stringResource(entry.label)) })
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+            ManagerMapView.entries.forEachIndexed { index, entry ->
+                SegmentedButton(
+                    selected = view == entry,
+                    onClick = { view = entry },
+                    shape = SegmentedButtonDefaults.itemShape(index, ManagerMapView.entries.size),
+                ) { Text(stringResource(entry.label)) }
+            }
+        }
+        if (view == ManagerMapView.INTERVENTIONS) {
+            FlowRow(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                ManagerMapFilter.entries.forEach { entry ->
+                    FilterChip(filter == entry, { filter = entry }, label = { Text(stringResource(entry.label)) })
+                }
             }
         }
         Box(Modifier.weight(1f)) { FieldMap(pins, online) }

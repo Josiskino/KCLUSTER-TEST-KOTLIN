@@ -23,7 +23,6 @@
     <string name="high">Haute</string>
     <string name="urgent">Urgente</string>
     <string name="start">Démarrer l’intervention</string>
-    <string name="validate">Valider l’intervention</string>
     <string name="site">Site</string>
     <string name="instructions">Consignes</string>
     <string name="operations_overview">Synthèse des opérations</string>
@@ -36,7 +35,6 @@
     <string name="by_technician">Par technicien</string>
     <string name="technician_summary">%1$d / %2$d</string>
     <string name="sync_now">Synchroniser</string>
-    <string name="outbox_empty">Tous les changements locaux sont synchronisés</string>
     <string name="change_start">Démarrage</string>
     <string name="change_complete">Clôture</string>
     <string name="attempt_count">Tentatives : %1$d</string>
@@ -47,16 +45,14 @@
     <string name="language_system">Langue du téléphone</string>
     <string name="language_en">English</string>
     <string name="language_fr">Français</string>
-    <string name="done">Terminé</string>
     <string name="action_failed">Impossible d’enregistrer le changement</string>
     <string name="dismiss">Fermer</string>
-    <string name="enable_push">Obtenir le jeton de test FCM</string>
+    <string name="enable_push">Notifications push</string>
     <string name="push_unconfigured">Firebase n’est pas configuré dans cette version</string>
-    <string name="push_loading">Demande du jeton de test…</string>
+    <string name="push_loading">Activation…</string>
     <string name="push_failed">Impossible d’obtenir le jeton de notification</string>
     <string name="copy_token">Copier le jeton</string>
     <string name="token_copied">Jeton copié</string>
-    <string name="notification_permission">Autoriser les notifications</string>
     <string name="sync_start">Envoi des changements enregistrés</string>
     <string name="sync_result">Envoyées : %1$d · À réessayer : %2$d · Conflits : %3$d</string>
     <string name="urgent_channel">Interventions urgentes</string>
@@ -83,7 +79,6 @@
     <string name="photo_before">Avant</string>
     <string name="photo_after">Après</string>
     <string name="observations">Observations</string>
-    <string name="save_observations">Enregistrer les observations</string>
     <string name="signed_by">Signé par %1$s</string>
     <string name="client_signature">Signature du client</string>
     <string name="proof_ready">Liste de contrôle terminée · Photos : %1$d</string>
@@ -92,7 +87,6 @@
     <string name="clear_signature">Effacer la signature</string>
     <string name="hold_to_validate">Maintenir pour valider</string>
     <string name="continue_signature">Passer à la signature</string>
-    <string name="closure_requirements">Terminez la liste de contrôle et prenez au moins une photo pour signer.</string>
     <string name="sync_rejected">Le serveur a refusé cette modification. Les preuves locales sont conservées.</string>
     <string name="retry_send">Renvoyer</string>
     <string name="discard_local">Abandonner la modification locale</string>
@@ -106,7 +100,6 @@
     <string name="open_assignments">Interventions ouvertes : %1$d</string>
     <string name="confirm_reassignment">Réaffecter l’intervention</string>
     <string name="server_assigned_technician">Affectation serveur : %1$s</string>
-    <string name="disable_push">Désactiver les notifications push</string>
     <string name="accept_intervention">Accepter</string>
     <string name="assignment_accepted">Affectation acceptée</string>
     <string name="view_on_map">Voir sur la carte</string>
@@ -120,4 +113,38 @@
     <string name="route_loading">Calcul de l’itinéraire…</string>
     <string name="route_summary">%1$.1f km · %2$d min</string>
     <string name="clear_route">Effacer le trajet</string>
+    <string name="seed_job_inverter">Maintenance de l’onduleur</string>
+    <string name="seed_job_outage">Diagnostic de panne réseau</string>
+    <string name="seed_job_router">Remplacement du routeur</string>
+    <string name="seed_job_audit">Audit réseau de l’agence</string>
+    <string name="seed_client_clinic">Clinique municipale</string>
+    <string name="seed_client_hospital">Hôpital de district</string>
+    <string name="seed_client_desk">Guichet de service</string>
+    <string name="seed_client_office">Bureau régional</string>
+    <string name="seed_description">Inspecter le site, vérifier le service et consigner le résultat.</string>
+    <string name="seed_check_access">Confirmer l’accès au site</string>
+    <string name="seed_check_equipment">Vérifier l’équipement</string>
+    <string name="seed_check_result">Consigner le résultat du test</string>
+    <string name="directions">Itinéraire</string>
+    <string name="retake_photo">Reprendre</string>
+    <string name="add_photo">Ajouter une photo</string>
+    <string name="observations_autosave">Enregistrement automatique</string>
+    <string name="closure_photo_missing">Ajoutez au moins une photo</string>
+    <string name="closure_ready">Prêt pour la signature du client</string>
+    <string name="sync_up_to_date">Tout est à jour</string>
+    <string name="sync_up_to_date_detail">Les changements faits hors ligne partent automatiquement au retour du réseau.</string>
+    <string name="network_online">En ligne</string>
+    <string name="network_offline">Hors ligne</string>
+    <string name="workspace">Espace de travail</string>
+    <string name="notifications">Notifications</string>
+    <string name="diagnostics">Diagnostic</string>
+    <string name="diagnostics_hint">Outils pour tester la réception des notifications.</string>
+    <string name="role_menu">Changer d’espace</string>
+    <string name="overdue_badge">%1$d en retard</string>
+    <string name="on_track">Dans les temps</string>
+    <plurals name="closure_checklist_left">
+        <item quantity="one">%1$d étape de contrôle restante</item>
+        <item quantity="many">%1$d étapes de contrôle restantes</item>
+        <item quantity="other">%1$d étapes de contrôle restantes</item>
+    </plurals>
 </resources>

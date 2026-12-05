@@ -45,7 +45,7 @@ internal fun ReassignmentSheet(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             item {
-                Text("${intervention.reference} · ${intervention.title}")
+                Text("${intervention.reference} · ${intervention.displayTitle}")
                 Text(stringResource(R.string.reassign_to), style = MaterialTheme.typography.headlineSmall)
             }
             items(candidates, key = { it.id }) { tech ->

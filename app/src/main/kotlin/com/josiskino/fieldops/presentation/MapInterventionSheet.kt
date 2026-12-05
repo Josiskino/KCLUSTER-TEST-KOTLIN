@@ -77,8 +77,8 @@ internal fun MapInterventionSheet(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Text("$slot · ${intervention.reference}", style = MaterialTheme.typography.labelLarge)
-            Text(intervention.title, style = MaterialTheme.typography.headlineSmall)
-            Text("${intervention.client} · ${intervention.address}", style = MaterialTheme.typography.bodyMedium)
+            Text(intervention.displayTitle, style = MaterialTheme.typography.headlineSmall)
+            Text("${intervention.displayClient} · ${intervention.address}", style = MaterialTheme.typography.bodyMedium)
             InterventionBadges(intervention)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (canStart && BuildConfig.SYNC_SERVER_URL.isNotBlank() && BuildConfig.GOOGLE_MAPS_CONFIGURED) {

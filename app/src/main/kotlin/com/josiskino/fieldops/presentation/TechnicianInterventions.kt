@@ -31,6 +31,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.josiskino.fieldops.R
@@ -54,11 +55,12 @@ internal fun TechnicianInterventions(
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     var filter by rememberSaveable { mutableStateOf(MissionFilter.ALL) }
+    val context = LocalContext.current
     val search = query.trim()
     val matching = interventions.filter {
-        search.isEmpty() || it.title.contains(search, ignoreCase = true) ||
-            it.client.contains(search, ignoreCase = true) || it.reference.contains(search, ignoreCase = true) ||
-            it.address.contains(search, ignoreCase = true)
+        search.isEmpty() || listOf(
+            SeedText.localize(context, it.title), SeedText.localize(context, it.client), it.reference, it.address,
+        ).any { field -> field.contains(search, ignoreCase = true) }
     }
     val visible = filter.status?.let { status -> matching.filter { it.status == status } } ?: matching
     LazyColumn(
