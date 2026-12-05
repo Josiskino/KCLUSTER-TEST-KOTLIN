@@ -23,3 +23,11 @@ Establish the required native Android architecture and reproduce the implemented
 ## Verification
 
 Run `./gradlew :domain:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug` with JDK 17+ and Android SDK Platform 36. Inspect that the resulting package targets 35 and starts on an Android device. The README documents the backend and notification test configuration and declares AI assistance.
+
+## Foundation verification
+
+- Gradle assembled a signed debug APK targeting API 35 with minimum API 29. The domain tests and Android lint passed.
+- The backend test verified idempotent retries, a shared read, and a stale revision returning HTTP 409.
+- Two isolated installations on a Samsung running Android 13 verified that start and completion stayed queued across a process restart while the demo backend was unavailable. The operations reached the backend as successive revisions after recovery and the manager installation refreshed to the new completion count.
+- Three isolated read-only reviews checked the architecture, platform integrations, and data safety. The orchestrator supports coding worktrees only within the active thread's project. Implementation commits were integrated directly in this native repository.
+- Real FCM delivery, a licensed offline tile archive, evidence capture, reassignment, and the final recording are outside this foundation verification.
