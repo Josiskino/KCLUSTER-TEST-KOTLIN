@@ -53,6 +53,8 @@ data class SyncOperation(
     val createdAt: Instant,
     val attempts: Int,
     val lastError: String?,
+    val localStatus: InterventionStatus,
+    val remoteStatus: InterventionStatus?,
 )
 
 data class SyncReport(val sent: Int, val retryable: Int, val conflicts: Int)

@@ -64,4 +64,6 @@
     <string name="map_attribution">© Contributeurs d’OpenStreetMap</string>
     <string name="offline_map">Carte schématique · hors ligne</string>
     <string name="douala">Douala</string>
+    <string name="local_version">Ma version : %1$s</string>
+    <string name="server_version">Version du serveur : %1$s</string>
 </resources>

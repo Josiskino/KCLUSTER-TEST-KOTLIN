@@ -51,7 +51,7 @@ internal data class ChecklistRow(
     val checked: Boolean,
 )
 
-@Entity(tableName = "outbox", indices = [Index(value = ["interventionId"], unique = true)])
+@Entity(tableName = "outbox", indices = [Index("interventionId")])
 internal data class OutboxRow(
     @PrimaryKey val id: String,
     val interventionId: String,
@@ -83,8 +83,14 @@ internal interface OperationsDao {
     @Query("SELECT * FROM outbox WHERE id = :id")
     suspend fun operation(id: String): OutboxRow?
 
-    @Query("SELECT * FROM outbox WHERE interventionId = :id")
-    suspend fun operationFor(id: String): OutboxRow?
+    @Query("SELECT * FROM outbox WHERE interventionId = :id ORDER BY createdAt, id LIMIT 1")
+    suspend fun firstOperationFor(id: String): OutboxRow?
+
+    @Query("SELECT MAX(createdAt) FROM outbox WHERE interventionId = :id")
+    suspend fun lastOperationTime(id: String): Long?
+
+    @Query("DELETE FROM outbox WHERE interventionId = :id")
+    suspend fun deleteOperationsFor(id: String)
 
     @Query("SELECT * FROM outbox ORDER BY createdAt, id")
     suspend fun operations(): List<OutboxRow>
@@ -113,7 +119,7 @@ internal interface OperationsDao {
 
 @Database(
     entities = [InterventionRow::class, TechnicianRow::class, ChecklistRow::class, OutboxRow::class],
-    version = 1,
+    version = 2,
     exportSchema = true,
 )
 internal abstract class FieldOpsDatabase : RoomDatabase() {

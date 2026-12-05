@@ -18,6 +18,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalConfiguration
@@ -123,6 +128,15 @@ internal fun InterventionDetails(
     val time = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM)
         .withLocale(locale).withZone(ZoneId.systemDefault()).format(intervention.scheduledAt)
     val feedback = LocalHapticFeedback.current
+    var awaitingCompletion by remember(intervention.id) { mutableStateOf(false) }
+
+    LaunchedEffect(intervention.status) {
+        if (awaitingCompletion && intervention.status == InterventionStatus.COMPLETED) {
+            awaitingCompletion = false
+            feedback.performHapticFeedback(HapticFeedbackType.Confirm)
+        }
+    }
+
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -150,8 +164,8 @@ internal fun InterventionDetails(
         if (editable && intervention.status == InterventionStatus.IN_PROGRESS) {
             Button(
                 onClick = {
+                    awaitingCompletion = true
                     onComplete()
-                    feedback.performHapticFeedback(HapticFeedbackType.Confirm)
                 },
                 modifier = Modifier.fillMaxWidth(),
             ) {

@@ -53,6 +53,10 @@ internal fun SyncQueue(
                     Text(stringResource(R.string.attempt_count, operation.attempts))
                     if (operation.lastError == "conflict") {
                         Text(stringResource(R.string.conflict), color = MaterialTheme.colorScheme.error)
+                        Text(stringResource(R.string.local_version, stringResource(operation.localStatus.label())))
+                        operation.remoteStatus?.let { remote ->
+                            Text(stringResource(R.string.server_version, stringResource(remote.label())))
+                        }
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedButton(onClick = { onResolve(operation.id, ConflictResolution.RETRY_LOCAL) }) {
                                 Text(stringResource(R.string.retry_local))

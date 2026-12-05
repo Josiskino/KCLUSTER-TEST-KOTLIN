@@ -64,4 +64,6 @@
     <string name="map_attribution">© OpenStreetMap contributors</string>
     <string name="offline_map">Schematic map · offline</string>
     <string name="douala">Douala</string>
+    <string name="local_version">My version: %1$s</string>
+    <string name="server_version">Server version: %1$s</string>
 </resources>

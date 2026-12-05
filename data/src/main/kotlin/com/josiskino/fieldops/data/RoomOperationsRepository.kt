@@ -53,6 +53,8 @@ internal class RoomOperationsRepository(
             SyncOperation(
                 row.id, row.interventionId, SyncOperationType.valueOf(row.type),
                 Instant.ofEpochMilli(row.createdAt), row.attempts, row.lastError,
+                InterventionStatus.valueOf(JSONObject(row.payload).getString("status")),
+                row.remoteStatus?.let(InterventionStatus::valueOf),
             )
         }
     }
@@ -72,8 +74,7 @@ internal class RoomOperationsRepository(
                 SyncOperationType.COMPLETE -> current == InterventionStatus.SCHEDULED || current == InterventionStatus.IN_PROGRESS
             }
             if (!allowed || row.syncState == SyncState.ERROR.name) return@withTransaction false
-            val previous = dao.operationFor(id)
-            val now = clock.millis()
+            val now = maxOf(clock.millis(), (dao.lastOperationTime(id) ?: 0L) + 1)
             val payload = JSONObject()
                 .put("id", id)
                 .put("status", target.name)
@@ -86,8 +87,8 @@ internal class RoomOperationsRepository(
                     interventionId = id,
                     type = type.name,
                     payload = payload,
-                    baseRevision = previous?.baseRevision ?: row.serverRevision,
-                    previousStatus = previous?.previousStatus ?: row.status,
+                    baseRevision = row.serverRevision,
+                    previousStatus = row.status,
                     createdAt = now,
                 ),
             )
@@ -101,8 +102,9 @@ internal class RoomOperationsRepository(
         var sent = 0
         var retryable = 0
         var conflicts = 0
-        for (operation in dao.operations()) {
-            if (operation.remoteRevision != null) continue
+        for (queued in dao.operations()) {
+            val operation = dao.firstOperationFor(queued.interventionId) ?: continue
+            if (operation.id != queued.id || operation.remoteRevision != null) continue
             when (val result = gateway.send(operation)) {
                 is SendOutcome.Accepted -> {
                     acknowledge(operation, result.status)
@@ -155,11 +157,12 @@ internal class RoomOperationsRepository(
                     dao.updateIntervention(
                         local.copy(status = remoteStatus, syncState = SyncState.SYNCED.name, serverRevision = revision),
                     )
-                    dao.deleteOperation(operationId)
+                    dao.deleteOperationsFor(operation.interventionId)
                     false
                 }
                 ConflictResolution.RETRY_LOCAL -> {
                     dao.updateIntervention(local.copy(syncState = SyncState.PENDING.name, serverRevision = revision))
+                    dao.deleteOperation(operationId)
                     dao.putOperation(
                         operation.copy(
                             id = UUID.randomUUID().toString(),
@@ -183,14 +186,14 @@ internal class RoomOperationsRepository(
 
     private suspend fun acknowledge(operation: OutboxRow, remote: ServerStatus) = database.withTransaction {
         val local = dao.intervention(operation.interventionId) ?: return@withTransaction
-        val current = dao.operationFor(local.id) ?: return@withTransaction
-        if (current.id == operation.id) {
+        if (dao.operation(operation.id) == null) return@withTransaction
+        dao.deleteOperation(operation.id)
+        val next = dao.firstOperationFor(local.id)
+        if (next == null) {
             dao.updateIntervention(local.withRemote(remote))
-            dao.deleteOperation(operation.id)
-        } else if (current.baseRevision == operation.baseRevision && current.remoteRevision == null) {
-            // Preserve a newer edit queued while this request was in flight.
+        } else {
             dao.updateIntervention(local.copy(serverRevision = remote.revision))
-            dao.putOperation(current.copy(baseRevision = remote.revision, previousStatus = remote.status))
+            dao.putOperation(next.copy(baseRevision = remote.revision, previousStatus = remote.status))
         }
     }
 

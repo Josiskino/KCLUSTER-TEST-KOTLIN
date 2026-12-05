@@ -2,6 +2,8 @@ package com.josiskino.fieldops.data
 
 import android.content.Context
 import androidx.room.Room
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import com.josiskino.fieldops.data.local.DataStoreWorkspacePreferences
 import com.josiskino.fieldops.data.local.FieldOpsDatabase
 import com.josiskino.fieldops.data.remote.HttpSyncGateway
@@ -19,7 +21,7 @@ class FieldOpsData(
         context.applicationContext,
         FieldOpsDatabase::class.java,
         "fieldops.db",
-    ).build()
+    ).addMigrations(OUTBOX_MIGRATION).build()
 
     val operations: OperationsRepository = RoomOperationsRepository(
         database = database,
@@ -28,4 +30,11 @@ class FieldOpsData(
         scheduleSync = scheduleSync,
     )
     val preferences: WorkspacePreferences = DataStoreWorkspacePreferences(context)
+}
+
+private val OUTBOX_MIGRATION = object : Migration(1, 2) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("DROP INDEX IF EXISTS index_outbox_interventionId")
+        db.execSQL("CREATE INDEX index_outbox_interventionId ON outbox(interventionId)")
+    }
 }

@@ -28,7 +28,11 @@ android {
     }
     buildTypes {
         debug {
-            if (demoInstance.isNotEmpty()) applicationIdSuffix = "." + demoInstance
+            applicationIdSuffix = when {
+                demoInstance.isNotEmpty() -> "." + demoInstance
+                syncServerUrl.isNotEmpty() -> ".shared"
+                else -> null
+            }
         }
     }
     buildFeatures {
