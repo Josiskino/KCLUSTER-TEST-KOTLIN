@@ -44,8 +44,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.josiskino.fieldops.R
 import com.josiskino.fieldops.domain.ChecklistItem
+import com.josiskino.fieldops.domain.ClientSignature
 import com.josiskino.fieldops.domain.Intervention
+import com.josiskino.fieldops.domain.InterventionEvidence
 import com.josiskino.fieldops.domain.InterventionStatus
+import com.josiskino.fieldops.domain.PhotoSlot
 import com.josiskino.fieldops.domain.Priority
 import com.josiskino.fieldops.domain.SyncState
 import java.time.ZoneId
@@ -154,12 +157,17 @@ internal fun InterventionDetails(
     canEdit: Boolean,
     onChecklistChange: (String, Boolean) -> Unit,
     onStart: () -> Unit,
-    onComplete: () -> Unit,
+    evidence: InterventionEvidence,
+    onPhoto: (PhotoSlot, ByteArray) -> Unit,
+    onSaveObservations: (String) -> Unit,
+    loadEvidenceFile: suspend (String) -> ByteArray?,
+    onComplete: (ClientSignature) -> Unit,
 ) {
     val locale = LocalConfiguration.current.locales[0]
     val time = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM)
         .withLocale(locale).withZone(ZoneId.of("Africa/Douala")).format(intervention.scheduledAt)
     val feedback = LocalHapticFeedback.current
+    var showSignature by remember(intervention.id) { mutableStateOf(false) }
     var awaitingCompletion by remember(intervention.id) { mutableStateOf(false) }
 
     LaunchedEffect(intervention.status) {
@@ -200,18 +208,34 @@ internal fun InterventionDetails(
                 onChange = onChecklistChange,
             )
         }
-        if (editable && intervention.status == InterventionStatus.IN_PROGRESS) {
+        val inProgress = editable && intervention.status == InterventionStatus.IN_PROGRESS
+        if (inProgress || evidence.photoCount > 0 || evidence.signatureId != null) {
+            InterventionEvidencePanel(evidence, inProgress, onPhoto, onSaveObservations, loadEvidenceFile)
+        }
+        if (inProgress) {
+            val ready = checklist?.all { it.checked } == true && evidence.photoCount > 0
             Button(
-                enabled = checklist?.all { it.checked } == true,
-                onClick = {
-                    awaitingCompletion = true
-                    onComplete()
-                },
+                enabled = ready,
+                onClick = { showSignature = true },
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Text(stringResource(R.string.validate))
+                Text(stringResource(R.string.continue_signature))
+            }
+            if (!ready) {
+                Text(stringResource(R.string.closure_requirements), style = MaterialTheme.typography.bodySmall)
             }
         }
+    }
+    if (showSignature) {
+        SignatureDialog(
+            photoCount = evidence.photoCount,
+            onDismiss = { showSignature = false },
+            onSign = { signature ->
+                awaitingCompletion = true
+                showSignature = false
+                onComplete(signature)
+            },
+        )
     }
 }
 

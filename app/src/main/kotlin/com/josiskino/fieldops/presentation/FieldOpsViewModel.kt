@@ -2,11 +2,13 @@ package com.josiskino.fieldops.presentation
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.josiskino.fieldops.domain.ClientSignature
 import com.josiskino.fieldops.domain.ConflictResolution
 import com.josiskino.fieldops.domain.Intervention
 import com.josiskino.fieldops.domain.InterventionMetrics
 import com.josiskino.fieldops.domain.Language
 import com.josiskino.fieldops.domain.OperationsRepository
+import com.josiskino.fieldops.domain.PhotoSlot
 import com.josiskino.fieldops.domain.Role
 import com.josiskino.fieldops.domain.SyncOperation
 import com.josiskino.fieldops.domain.Technician
@@ -58,7 +60,11 @@ class FieldOpsViewModel(
         submit { operations.setChecklistItem(interventionId, itemId, checked) }
 
     fun start(id: String) = submit { operations.start(id) }
-    fun complete(id: String) = submit { operations.complete(id) }
+    fun observeEvidence(id: String) = operations.observeEvidence(id)
+    fun savePhoto(id: String, slot: PhotoSlot, jpeg: ByteArray) = submit { operations.savePhoto(id, slot, jpeg) }
+    fun saveObservations(id: String, value: String) = submit { operations.saveObservations(id, value) }
+    suspend fun loadEvidenceFile(fileId: String) = operations.loadEvidenceFile(fileId)
+    fun complete(id: String, signature: ClientSignature) = submit { operations.complete(id, signature) }
     fun resolve(id: String, resolution: ConflictResolution) = submit { operations.resolveConflict(id, resolution) }
     suspend fun refresh() = operations.refresh()
     fun sync() = enqueueSync()

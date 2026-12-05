@@ -76,4 +76,21 @@
     <string name="network_restored">Connexion rétablie</string>
     <string name="sync_progress">Progression de la synchronisation · %1$d/%2$d</string>
     <string name="checklist">Liste de contrôle</string>
+    <string name="capture_photo">Prendre une photo</string>
+    <string name="camera_failed">Appareil photo indisponible. Rouvrez-le pour réessayer.</string>
+    <string name="camera_permission_denied">Autorisez l’accès à l’appareil photo pour ajouter une preuve.</string>
+    <string name="photos">Photos</string>
+    <string name="photo_before">Avant</string>
+    <string name="photo_after">Après</string>
+    <string name="observations">Observations</string>
+    <string name="save_observations">Enregistrer les observations</string>
+    <string name="signed_by">Signé par %1$s</string>
+    <string name="client_signature">Signature du client</string>
+    <string name="proof_ready">Liste de contrôle terminée · Photos : %1$d</string>
+    <string name="signer_name">Nom du signataire</string>
+    <string name="sign_here">Signez avec le doigt</string>
+    <string name="clear_signature">Effacer la signature</string>
+    <string name="hold_to_validate">Maintenir pour valider</string>
+    <string name="continue_signature">Passer à la signature</string>
+    <string name="closure_requirements">Terminez la liste de contrôle et prenez au moins une photo pour signer.</string>
 </resources>

@@ -5,6 +5,7 @@ import androidx.room.Room
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.josiskino.fieldops.data.local.DataStoreWorkspacePreferences
+import com.josiskino.fieldops.data.local.EvidenceFiles
 import com.josiskino.fieldops.data.local.FieldOpsDatabase
 import com.josiskino.fieldops.data.remote.HttpSyncGateway
 import com.josiskino.fieldops.data.remote.LocalDemoGateway
@@ -21,11 +22,12 @@ class FieldOpsData(
         context.applicationContext,
         FieldOpsDatabase::class.java,
         "fieldops.db",
-    ).addMigrations(OUTBOX_MIGRATION).build()
+    ).addMigrations(OUTBOX_MIGRATION, EVIDENCE_MIGRATION).build()
 
     val operations: OperationsRepository = RoomOperationsRepository(
         database = database,
         gateway = if (serverUrl.isBlank()) LocalDemoGateway else HttpSyncGateway(serverUrl),
+        files = EvidenceFiles(context.filesDir.resolve("intervention-evidence")),
         clock = Clock.systemUTC(),
         scheduleSync = scheduleSync,
     )
@@ -36,5 +38,23 @@ private val OUTBOX_MIGRATION = object : Migration(1, 2) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL("DROP INDEX IF EXISTS index_outbox_interventionId")
         db.execSQL("CREATE INDEX index_outbox_interventionId ON outbox(interventionId)")
+    }
+}
+
+private val EVIDENCE_MIGRATION = object : Migration(2, 3) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE intervention_evidence (
+                interventionId TEXT NOT NULL PRIMARY KEY,
+                beforePhotoId TEXT,
+                afterPhotoId TEXT,
+                observations TEXT NOT NULL,
+                signatureId TEXT,
+                signer TEXT,
+                signedAt INTEGER
+            )
+            """.trimIndent(),
+        )
     }
 }

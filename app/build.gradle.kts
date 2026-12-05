@@ -82,6 +82,9 @@ dependencies {
     implementation("androidx.work:work-runtime-ktx:2.10.1")
     implementation("io.insert-koin:koin-android:4.1.1")
     implementation("com.google.maps.android:maps-compose:6.12.0")
+    implementation("androidx.camera:camera-camera2:1.5.3")
+    implementation("androidx.camera:camera-lifecycle:1.5.3")
+    implementation("androidx.camera:camera-view:1.5.3")
     implementation("com.google.firebase:firebase-messaging:25.1.3")
     testImplementation(kotlin("test-junit"))
 }

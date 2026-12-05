@@ -76,4 +76,21 @@
     <string name="network_restored">Connection restored</string>
     <string name="sync_progress">Sync progress · %1$d/%2$d</string>
     <string name="checklist">Checklist</string>
+    <string name="capture_photo">Take photo</string>
+    <string name="camera_failed">Camera unavailable. Open the camera again to retry.</string>
+    <string name="camera_permission_denied">Allow camera access to capture evidence.</string>
+    <string name="photos">Photos</string>
+    <string name="photo_before">Before</string>
+    <string name="photo_after">After</string>
+    <string name="observations">Observations</string>
+    <string name="save_observations">Save observations</string>
+    <string name="signed_by">Signed by %1$s</string>
+    <string name="client_signature">Client signature</string>
+    <string name="proof_ready">Checklist complete · Photos: %1$d</string>
+    <string name="signer_name">Signer name</string>
+    <string name="sign_here">Sign with your finger</string>
+    <string name="clear_signature">Clear signature</string>
+    <string name="hold_to_validate">Hold to validate</string>
+    <string name="continue_signature">Continue to signature</string>
+    <string name="closure_requirements">Complete the checklist and take at least one photo to sign.</string>
 </resources>

@@ -10,6 +10,7 @@ import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.RoomDatabase
 import androidx.room.Update
+import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
 
 @Entity(tableName = "interventions")
@@ -51,6 +52,17 @@ internal data class ChecklistRow(
     val checked: Boolean,
 )
 
+@Entity(tableName = "intervention_evidence")
+internal data class EvidenceRow(
+    @PrimaryKey val interventionId: String,
+    val beforePhotoId: String? = null,
+    val afterPhotoId: String? = null,
+    val observations: String = "",
+    val signatureId: String? = null,
+    val signer: String? = null,
+    val signedAt: Long? = null,
+)
+
 @Entity(tableName = "outbox", indices = [Index("interventionId")])
 internal data class OutboxRow(
     @PrimaryKey val id: String,
@@ -82,6 +94,15 @@ internal interface OperationsDao {
 
     @Query("UPDATE checklist SET checked = :checked WHERE id = :id AND interventionId = :interventionId")
     suspend fun setChecklistItem(interventionId: String, id: String, checked: Boolean)
+
+    @Query("SELECT * FROM intervention_evidence WHERE interventionId = :id")
+    fun observeEvidence(id: String): Flow<EvidenceRow?>
+
+    @Query("SELECT * FROM intervention_evidence WHERE interventionId = :id")
+    suspend fun evidence(id: String): EvidenceRow?
+
+    @Upsert
+    suspend fun putEvidence(row: EvidenceRow)
 
     @Query("SELECT * FROM outbox ORDER BY createdAt, id")
     fun observeOutbox(): Flow<List<OutboxRow>>
@@ -127,8 +148,8 @@ internal interface OperationsDao {
 }
 
 @Database(
-    entities = [InterventionRow::class, TechnicianRow::class, ChecklistRow::class, OutboxRow::class],
-    version = 2,
+    entities = [InterventionRow::class, TechnicianRow::class, ChecklistRow::class, EvidenceRow::class, OutboxRow::class],
+    version = 3,
     exportSchema = true,
 )
 internal abstract class FieldOpsDatabase : RoomDatabase() {

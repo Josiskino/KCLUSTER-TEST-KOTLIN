@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.josiskino.fieldops.R
 import com.josiskino.fieldops.headingFont
+import com.josiskino.fieldops.domain.InterventionEvidence
 import com.josiskino.fieldops.domain.Role
 import com.josiskino.fieldops.domain.SyncProgress
 
@@ -117,13 +118,19 @@ fun FieldOpsScreen(
                 if (selection != null) {
                     val checklist by remember(selection.id) { model.observeChecklist(selection.id) }
                         .collectAsStateWithLifecycle(null)
+                    val evidence by remember(selection.id) { model.observeEvidence(selection.id) }
+                        .collectAsStateWithLifecycle(InterventionEvidence())
                     InterventionDetails(
                         selection,
                         checklist = checklist,
                         canEdit = state.role == Role.TECHNICIAN,
                         onChecklistChange = { itemId, checked -> model.setChecklistItem(selection.id, itemId, checked) },
                         onStart = { model.start(selection.id) },
-                        onComplete = { model.complete(selection.id) },
+                        evidence = evidence,
+                        onPhoto = { slot, jpeg -> model.savePhoto(selection.id, slot, jpeg) },
+                        onSaveObservations = { model.saveObservations(selection.id, it) },
+                        loadEvidenceFile = model::loadEvidenceFile,
+                        onComplete = { model.complete(selection.id, it) },
                     )
                 } else {
                     RoleSelector(state.role) { role ->

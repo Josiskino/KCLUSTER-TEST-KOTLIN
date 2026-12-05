@@ -71,7 +71,11 @@ interface OperationsRepository {
     fun observeChecklist(interventionId: String): Flow<List<ChecklistItem>>
     suspend fun setChecklistItem(interventionId: String, itemId: String, checked: Boolean)
     suspend fun start(id: String)
-    suspend fun complete(id: String)
+    fun observeEvidence(interventionId: String): Flow<InterventionEvidence>
+    suspend fun savePhoto(interventionId: String, slot: PhotoSlot, jpeg: ByteArray)
+    suspend fun saveObservations(interventionId: String, observations: String)
+    suspend fun loadEvidenceFile(id: String): ByteArray?
+    suspend fun complete(id: String, signature: ClientSignature)
     suspend fun refresh(): Boolean
     suspend fun synchronize(onProgress: suspend (SyncProgress) -> Unit = {}): SyncReport
     suspend fun resolveConflict(operationId: String, resolution: ConflictResolution)

@@ -2,6 +2,8 @@ package com.josiskino.fieldops.data
 
 import androidx.room.withTransaction
 import com.josiskino.fieldops.data.local.DoualaSeed
+import com.josiskino.fieldops.data.local.EvidenceFiles
+import com.josiskino.fieldops.data.local.EvidenceRow
 import com.josiskino.fieldops.data.local.FieldOpsDatabase
 import com.josiskino.fieldops.data.local.InterventionRow
 import com.josiskino.fieldops.data.local.OutboxRow
@@ -9,10 +11,13 @@ import com.josiskino.fieldops.data.remote.SendOutcome
 import com.josiskino.fieldops.data.remote.ServerStatus
 import com.josiskino.fieldops.data.remote.SyncGateway
 import com.josiskino.fieldops.domain.ChecklistItem
+import com.josiskino.fieldops.domain.ClientSignature
 import com.josiskino.fieldops.domain.ConflictResolution
 import com.josiskino.fieldops.domain.Intervention
+import com.josiskino.fieldops.domain.InterventionEvidence
 import com.josiskino.fieldops.domain.InterventionStatus
 import com.josiskino.fieldops.domain.OperationsRepository
+import com.josiskino.fieldops.domain.PhotoSlot
 import com.josiskino.fieldops.domain.Priority
 import com.josiskino.fieldops.domain.SyncOperation
 import com.josiskino.fieldops.domain.SyncOperationType
@@ -24,10 +29,12 @@ import java.io.IOException
 import java.time.Clock
 import java.time.Instant
 import java.util.UUID
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import org.json.JSONException
@@ -35,6 +42,7 @@ import org.json.JSONException
 internal class RoomOperationsRepository(
     private val database: FieldOpsDatabase,
     private val gateway: SyncGateway,
+    private val files: EvidenceFiles,
     private val clock: Clock,
     private val scheduleSync: () -> Unit,
 ) : OperationsRepository {
@@ -73,48 +81,134 @@ internal class RoomOperationsRepository(
         }
     }
 
-    override suspend fun start(id: String) =
-        changeStatus(id, SyncOperationType.START, InterventionStatus.IN_PROGRESS)
+    override fun observeEvidence(interventionId: String) = dao.observeEvidence(interventionId).map { row ->
+        if (row == null) InterventionEvidence() else InterventionEvidence(
+            row.beforePhotoId, row.afterPhotoId, row.observations,
+            row.signatureId, row.signer, row.signedAt?.let(Instant::ofEpochMilli),
+        )
+    }
 
-    override suspend fun complete(id: String) =
-        changeStatus(id, SyncOperationType.COMPLETE, InterventionStatus.COMPLETED)
-
-    private suspend fun changeStatus(id: String, type: SyncOperationType, target: InterventionStatus) {
-        val changed = database.withTransaction {
-            val row = dao.intervention(id) ?: return@withTransaction false
-            val current = InterventionStatus.valueOf(row.status)
-            val allowed = when (type) {
-                SyncOperationType.START -> current == InterventionStatus.SCHEDULED
-                SyncOperationType.COMPLETE -> current == InterventionStatus.IN_PROGRESS
+    override suspend fun savePhoto(interventionId: String, slot: PhotoSlot, jpeg: ByteArray) =
+        withContext(NonCancellable) {
+            val file = files.store(jpeg, "jpg")
+            val replaced = try {
+                database.withTransaction {
+                    requireEditable(interventionId)
+                    val row = dao.evidence(interventionId) ?: EvidenceRow(interventionId)
+                    when (slot) {
+                        PhotoSlot.BEFORE -> {
+                            dao.putEvidence(row.copy(beforePhotoId = file))
+                            row.beforePhotoId
+                        }
+                        PhotoSlot.AFTER -> {
+                            dao.putEvidence(row.copy(afterPhotoId = file))
+                            row.afterPhotoId
+                        }
+                    }
+                }
+            } catch (error: Exception) {
+                files.delete(file)
+                throw error
             }
-            if (!allowed || row.syncState == SyncState.ERROR.name) return@withTransaction false
-            val checklist = if (type == SyncOperationType.COMPLETE) dao.checklist(id) else emptyList()
-            check(checklist.all { it.checked })
-            val now = maxOf(clock.millis(), (dao.lastOperationTime(id) ?: 0L) + 1)
-            val payload = JSONObject()
-                .put("id", id)
-                .put("status", target.name)
-                .put("updatedAt", now)
-            if (checklist.isNotEmpty()) {
-                payload.put("checklist", JSONArray(checklist.map {
-                    JSONObject().put("id", it.id).put("checked", it.checked)
-                }))
-            }
-            dao.updateIntervention(row.copy(status = target.name, syncState = SyncState.PENDING.name, updatedAt = now))
-            dao.putOperation(
-                OutboxRow(
-                    id = UUID.randomUUID().toString(),
-                    interventionId = id,
-                    type = type.name,
-                    payload = payload.toString(),
-                    baseRevision = row.serverRevision,
-                    previousStatus = row.status,
-                    createdAt = now,
-                ),
-            )
-            true
+            if (replaced != null) files.delete(replaced)
         }
-        if (changed) scheduleSync()
+
+    override suspend fun saveObservations(interventionId: String, observations: String) {
+        require(observations.length <= 1_000)
+        database.withTransaction {
+            requireEditable(interventionId)
+            val row = dao.evidence(interventionId) ?: EvidenceRow(interventionId)
+            dao.putEvidence(row.copy(observations = observations))
+        }
+    }
+
+    override suspend fun loadEvidenceFile(id: String) = files.read(id)
+
+    override suspend fun start(id: String) {
+        if (changeStatus(id, SyncOperationType.START, InterventionStatus.IN_PROGRESS)) scheduleSync()
+    }
+
+    override suspend fun complete(id: String, signature: ClientSignature) {
+        val signer = signature.signer.trim()
+        require(signer.isNotEmpty() && signer.length <= 120)
+        withContext(NonCancellable) {
+            val file = files.store(signature.png, "png")
+            val committed = try {
+                changeStatus(id, SyncOperationType.COMPLETE, InterventionStatus.COMPLETED, file, signer)
+            } catch (error: Exception) {
+                files.delete(file)
+                throw error
+            }
+            if (committed) scheduleSync() else files.delete(file)
+        }
+    }
+
+    private suspend fun requireEditable(id: String) {
+        val row = requireNotNull(dao.intervention(id))
+        check(row.status == InterventionStatus.IN_PROGRESS.name && row.syncState != SyncState.ERROR.name)
+    }
+
+    private suspend fun changeStatus(
+        id: String,
+        type: SyncOperationType,
+        target: InterventionStatus,
+        signatureId: String? = null,
+        signer: String? = null,
+    ): Boolean = database.withTransaction {
+        val row = dao.intervention(id) ?: return@withTransaction false
+        val current = InterventionStatus.valueOf(row.status)
+        val allowed = when (type) {
+            SyncOperationType.START -> current == InterventionStatus.SCHEDULED
+            SyncOperationType.COMPLETE -> current == InterventionStatus.IN_PROGRESS
+        }
+        if (!allowed || row.syncState == SyncState.ERROR.name) return@withTransaction false
+        val checklist = if (type == SyncOperationType.COMPLETE) dao.checklist(id) else emptyList()
+        check(checklist.all { it.checked })
+        val now = maxOf(clock.millis(), (dao.lastOperationTime(id) ?: 0L) + 1)
+        val payload = JSONObject()
+            .put("id", id)
+            .put("status", target.name)
+            .put("updatedAt", now)
+        if (checklist.isNotEmpty()) {
+            payload.put("checklist", JSONArray(checklist.map {
+                JSONObject().put("id", it.id).put("checked", it.checked)
+            }))
+        }
+        val evidence = if (type == SyncOperationType.COMPLETE) {
+            val draft = requireNotNull(dao.evidence(id))
+            check(draft.beforePhotoId != null || draft.afterPhotoId != null)
+            requireNotNull(signatureId)
+            requireNotNull(signer)
+            draft.copy(signatureId = signatureId, signer = signer, signedAt = now).also { signed ->
+                dao.putEvidence(signed)
+                payload.put("evidence", JSONObject()
+                    .put("beforePhotoId", signed.beforePhotoId)
+                    .put("afterPhotoId", signed.afterPhotoId)
+                    .put("observations", signed.observations)
+                    .put("signatureId", signatureId)
+                    .put("signer", signer)
+                    .put("signedAt", now))
+            }
+        } else null
+        dao.updateIntervention(row.copy(
+            status = target.name,
+            syncState = SyncState.PENDING.name,
+            updatedAt = now,
+            photoUri = evidence?.beforePhotoId ?: evidence?.afterPhotoId ?: row.photoUri,
+            signaturePath = evidence?.signatureId ?: row.signaturePath,
+        ))
+        dao.putOperation(
+            OutboxRow(
+                id = UUID.randomUUID().toString(),
+                interventionId = id,
+                type = type.name,
+                payload = payload.toString(),
+                baseRevision = row.serverRevision,
+                previousStatus = row.status,
+                createdAt = now,
+            ),
+        )
+        true
     }
 
     override suspend fun synchronize(onProgress: suspend (SyncProgress) -> Unit): SyncReport = syncLock.withLock {
