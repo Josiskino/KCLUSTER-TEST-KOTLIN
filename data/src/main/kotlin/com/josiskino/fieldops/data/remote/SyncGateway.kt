@@ -7,6 +7,7 @@ import java.net.URI
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
+import org.json.JSONException
 import org.json.JSONObject
 
 internal data class ServerStatus(val id: String, val status: String, val revision: Long, val updatedAt: Long)
@@ -50,6 +51,8 @@ internal class HttpSyncGateway(private val endpoint: String) : SyncGateway {
                 else -> SendOutcome.Retry
             }
         } catch (_: IOException) {
+            SendOutcome.Retry
+        } catch (_: JSONException) {
             SendOutcome.Retry
         }
     }

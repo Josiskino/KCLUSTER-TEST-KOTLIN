@@ -57,6 +57,7 @@ class FieldOpsViewModel(
     fun start(id: String) = submit { operations.start(id) }
     fun complete(id: String) = submit { operations.complete(id) }
     fun resolve(id: String, resolution: ConflictResolution) = submit { operations.resolveConflict(id, resolution) }
+    suspend fun refresh() = operations.refresh()
     fun sync() = enqueueSync()
     fun dismissError() {
         mutableError.value = false

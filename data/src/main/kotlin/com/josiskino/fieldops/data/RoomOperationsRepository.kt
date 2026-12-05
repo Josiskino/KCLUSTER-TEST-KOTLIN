@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.json.JSONObject
+import org.json.JSONException
 
 internal class RoomOperationsRepository(
     private val database: FieldOpsDatabase,
@@ -120,20 +121,27 @@ internal class RoomOperationsRepository(
                 }
             }
         }
-        try {
-            val statuses = gateway.pull()
-            database.withTransaction {
-                for (remote in statuses) {
-                    val local = dao.intervention(remote.id) ?: continue
-                    if (local.syncState == SyncState.SYNCED.name && remote.revision > local.serverRevision) {
-                        dao.updateIntervention(local.withRemote(remote))
-                    }
+        if (!refresh()) retryable++
+        SyncReport(sent, retryable, conflicts)
+    }
+
+    override suspend fun refresh(): Boolean {
+        val statuses = try {
+            gateway.pull()
+        } catch (_: IOException) {
+            return false
+        } catch (_: JSONException) {
+            return false
+        }
+        database.withTransaction {
+            for (remote in statuses) {
+                val local = dao.intervention(remote.id) ?: continue
+                if (local.syncState == SyncState.SYNCED.name && remote.revision > local.serverRevision) {
+                    dao.updateIntervention(local.withRemote(remote))
                 }
             }
-        } catch (_: IOException) {
-            retryable++
         }
-        SyncReport(sent, retryable, conflicts)
+        return true
     }
 
     override suspend fun resolveConflict(operationId: String, resolution: ConflictResolution) {

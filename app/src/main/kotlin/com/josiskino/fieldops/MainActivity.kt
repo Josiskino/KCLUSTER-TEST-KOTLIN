@@ -60,7 +60,7 @@ class MainActivity : ComponentActivity() {
             lifecycleScope.launch {
                 repeatOnLifecycle(Lifecycle.State.STARTED) {
                     while (isActive) {
-                        if (model.online.value) model.sync()
+                        if (model.online.value) model.refresh()
                         delay(5_000)
                     }
                 }

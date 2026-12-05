@@ -64,6 +64,7 @@ interface OperationsRepository {
 
     suspend fun start(id: String)
     suspend fun complete(id: String)
+    suspend fun refresh(): Boolean
     suspend fun synchronize(): SyncReport
     suspend fun resolveConflict(operationId: String, resolution: ConflictResolution)
 }

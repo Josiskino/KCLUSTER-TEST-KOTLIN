@@ -12,6 +12,9 @@ if (file("google-services.json").isFile) {
 val syncServerUrl = providers.gradleProperty("fieldOps.serverUrl").orElse("").get()
 require(syncServerUrl.matches(Regex("[A-Za-z0-9:/._-]*"))) { "Invalid FieldOps server URL" }
 
+val demoInstance = providers.gradleProperty("fieldOps.demoInstance").orElse("").get()
+require(demoInstance.matches(Regex("([a-z][a-z0-9_]*)?"))) { "Invalid FieldOps demo instance" }
+
 android {
     namespace = "com.josiskino.fieldops"
     compileSdk = 36
@@ -22,6 +25,11 @@ android {
         versionCode = 1
         versionName = "1.0"
         buildConfigField("String", "SYNC_SERVER_URL", "\"$syncServerUrl\"")
+    }
+    buildTypes {
+        debug {
+            if (demoInstance.isNotEmpty()) applicationIdSuffix = "." + demoInstance
+        }
     }
     buildFeatures {
         compose = true

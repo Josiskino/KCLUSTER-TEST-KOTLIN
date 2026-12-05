@@ -35,6 +35,8 @@ adb reverse tcp:8787 tcp:8787
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
+For two isolated sessions on one test device, build a second APK with the same server URL and `-PfieldOps.demoInstance=manager`. Its application ID is `com.josiskino.fieldops.manager`.
+
 For multiple USB devices, run `adb -s DEVICE_ID reverse tcp:8787 tcp:8787` for each one. The Android emulator can use `http://10.0.2.2:8787` in its build. Turn the technician's network off, complete an intervention, and reload the app to verify the pending row. After reconnection, a foreground manager installation using the same server picks up the status on the next scheduled refresh. The server stores the current revision per intervention and deduplicates repeated operation IDs. Competing edits based on an old revision return HTTP 409. The sync queue lets the user retry the local status against the current revision or accept the server status.
 
 Use a fresh app installation and an unused server state file for a clean multi-device demo. The server accepts demo data on loopback and has no identity or production deployment configuration.
