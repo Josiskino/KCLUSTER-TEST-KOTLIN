@@ -1,6 +1,8 @@
 package com.josiskino.fieldops.presentation
 
 import androidx.annotation.StringRes
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -11,9 +13,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -23,7 +29,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -75,43 +83,60 @@ private fun Priority.label(): Int = when (this) {
 internal fun InterventionCard(intervention: Intervention, onClick: () -> Unit) {
     val locale = LocalConfiguration.current.locales[0]
     val time = DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT)
-        .withLocale(locale).withZone(ZoneId.systemDefault()).format(intervention.scheduledAt)
+        .withLocale(locale).withZone(ZoneId.of("Africa/Douala")).format(intervention.scheduledAt)
     Card(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
     ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(
-                "$time · ${intervention.reference}",
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.labelMedium,
-            )
-            Text(intervention.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            Text(intervention.address, style = MaterialTheme.typography.bodyMedium)
-            InterventionBadges(intervention)
+        Row(
+            Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text(
+                    "$time · ${intervention.reference}",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.labelMedium,
+                )
+                Text(intervention.title, style = MaterialTheme.typography.titleMedium)
+                Text(intervention.address, style = MaterialTheme.typography.bodyMedium)
+                InterventionBadges(intervention)
+            }
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
         }
     }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun InterventionBadges(intervention: Intervention) {
+internal fun InterventionBadges(intervention: Intervention) {
+    val colors = MaterialTheme.colorScheme
+    val statusColor = when (intervention.status) {
+        InterventionStatus.SCHEDULED, InterventionStatus.CANCELLED -> colors.onSurfaceVariant
+        InterventionStatus.IN_PROGRESS -> colors.primary
+        InterventionStatus.COMPLETED -> if (isSystemInDarkTheme()) Color(0xFF7DDABA) else Color(0xFF087658)
+    }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        StatusPill(stringResource(intervention.status.label()))
+        StatusPill(stringResource(intervention.status.label()), statusColor)
         if (intervention.syncState != SyncState.SYNCED) {
-            StatusPill(stringResource(intervention.syncState.label()), intervention.syncState == SyncState.ERROR)
+            StatusPill(
+                stringResource(intervention.syncState.label()),
+                if (intervention.syncState == SyncState.ERROR) colors.error else colors.primary,
+            )
         }
     }
 }
 
 @Composable
-private fun StatusPill(label: String, error: Boolean = false) {
-    val colors = MaterialTheme.colorScheme
+private fun StatusPill(label: String, tint: Color) {
     Surface(
         shape = MaterialTheme.shapes.extraLarge,
-        color = if (error) colors.errorContainer else colors.primaryContainer,
-        contentColor = if (error) colors.onErrorContainer else colors.onPrimaryContainer,
+        color = tint.copy(alpha = 0.10f),
+        contentColor = tint,
     ) {
         Text(label, Modifier.padding(horizontal = 10.dp, vertical = 5.dp), style = MaterialTheme.typography.labelMedium)
     }
@@ -126,7 +151,7 @@ internal fun InterventionDetails(
 ) {
     val locale = LocalConfiguration.current.locales[0]
     val time = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM)
-        .withLocale(locale).withZone(ZoneId.systemDefault()).format(intervention.scheduledAt)
+        .withLocale(locale).withZone(ZoneId.of("Africa/Douala")).format(intervention.scheduledAt)
     val feedback = LocalHapticFeedback.current
     var awaitingCompletion by remember(intervention.id) { mutableStateOf(false) }
 

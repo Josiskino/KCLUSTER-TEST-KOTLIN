@@ -16,9 +16,12 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
@@ -103,10 +106,10 @@ private fun WithWorkspaceLocale(language: Language, content: @Composable () -> U
 }
 
 private val LIGHT_COLORS = lightColorScheme(
-    primary = Color(0xFF6044D7),
+    primary = Color(0xFF6F52ED),
     onPrimary = Color.White,
-    primaryContainer = Color(0xFFEEE9FF),
-    onPrimaryContainer = Color(0xFF34237F),
+    primaryContainer = Color(0xFFEFECFF),
+    onPrimaryContainer = Color(0xFF513BC0),
     secondary = Color(0xFF5F5B68),
     background = Color(0xFFF2F2F0),
     surface = Color.White,
@@ -122,11 +125,25 @@ private val DARK_COLORS = darkColorScheme(
     background = Color(0xFF1C1C1A),
 )
 
-private val HEADING_FONT = FontFamily(Font(R.font.bricolage_grotesque, FontWeight.SemiBold))
+@OptIn(ExperimentalTextApi::class)
+internal fun headingFont(size: Int) = FontFamily(
+    Font(
+        R.font.bricolage_grotesque,
+        weight = FontWeight.SemiBold,
+        variationSettings = FontVariation.Settings(FontVariation.weight(600), FontVariation.opticalSizing(size.sp)),
+    ),
+)
+
 private val FIELD_OPS_TYPOGRAPHY = Typography().let { base ->
     base.copy(
-        headlineSmall = base.headlineSmall.copy(fontFamily = HEADING_FONT, fontWeight = FontWeight.SemiBold),
-        titleLarge = base.titleLarge.copy(fontFamily = HEADING_FONT, fontWeight = FontWeight.SemiBold),
-        titleMedium = base.titleMedium.copy(fontFamily = HEADING_FONT, fontWeight = FontWeight.SemiBold),
+        headlineSmall = base.headlineSmall.copy(
+            fontFamily = headingFont(18), fontWeight = FontWeight.SemiBold, fontSize = 18.sp, lineHeight = 24.sp,
+        ),
+        titleLarge = base.titleLarge.copy(
+            fontFamily = headingFont(16), fontWeight = FontWeight.SemiBold, fontSize = 16.sp, lineHeight = 21.sp,
+        ),
+        titleMedium = base.titleMedium.copy(
+            fontFamily = headingFont(16), fontWeight = FontWeight.SemiBold, fontSize = 16.sp, lineHeight = 21.sp,
+        ),
     )
 }

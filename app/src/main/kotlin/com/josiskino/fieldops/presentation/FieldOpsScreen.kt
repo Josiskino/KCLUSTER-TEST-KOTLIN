@@ -1,6 +1,7 @@
 package com.josiskino.fieldops.presentation
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,27 +13,20 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.LocationOn
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -42,6 +36,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -49,9 +44,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.josiskino.fieldops.R
+import com.josiskino.fieldops.headingFont
 import com.josiskino.fieldops.domain.Role
-
-private enum class WorkspacePane { OPERATIONS, MAP, SYNC }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -76,11 +70,18 @@ fun FieldOpsScreen(state: WorkspaceUiState, online: Boolean, error: Boolean, mod
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             TopAppBar(
+                expandedHeight = 56.dp,
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    titleContentColor = if (isSystemInDarkTheme()) Color.White else Color.Black,
+                ),
                 title = {
+                    val titleSize = if (LocalConfiguration.current.screenWidthDp < 360) 16 else 17
                     Text(
                         stringResource(if (selection == null) R.string.app_name else R.string.intervention),
                         fontWeight = FontWeight.SemiBold,
-                        fontSize = if (LocalConfiguration.current.screenWidthDp < 360) 16.sp else 17.sp,
+                        fontSize = titleSize.sp,
+                        fontFamily = remember(titleSize) { headingFont(titleSize) },
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -103,26 +104,7 @@ fun FieldOpsScreen(state: WorkspaceUiState, online: Boolean, error: Boolean, mod
         },
         bottomBar = {
             if (selection == null) {
-                NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
-                    NavigationBarItem(
-                        selected = pane == WorkspacePane.OPERATIONS,
-                        onClick = { pane = WorkspacePane.OPERATIONS },
-                        icon = { Icon(Icons.AutoMirrored.Filled.List, null) },
-                        label = { Text(stringResource(if (state.role == Role.MANAGER) R.string.overview else R.string.list)) },
-                    )
-                    NavigationBarItem(
-                        selected = pane == WorkspacePane.MAP,
-                        onClick = { pane = WorkspacePane.MAP },
-                        icon = { Icon(Icons.Default.LocationOn, null) },
-                        label = { Text(stringResource(R.string.map)) },
-                    )
-                    NavigationBarItem(
-                        selected = pane == WorkspacePane.SYNC,
-                        onClick = { pane = WorkspacePane.SYNC },
-                        icon = { Icon(Icons.Default.Refresh, null) },
-                        label = { Text(stringResource(R.string.sync)) },
-                    )
-                }
+                WorkspaceTabs(pane, state.role) { pane = it }
             }
         },
     ) { padding ->
@@ -161,23 +143,6 @@ fun FieldOpsScreen(state: WorkspaceUiState, online: Boolean, error: Boolean, mod
 
     if (showSettings) {
         WorkspaceSettings(state.language, model::selectLanguage, onDismiss = { showSettings = false })
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun RoleSelector(selected: Role, onSelect: (Role) -> Unit) {
-    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 7.dp)) {
-        Role.entries.forEachIndexed { index, role ->
-            SegmentedButton(
-                selected = selected == role,
-                onClick = { onSelect(role) },
-                shape = SegmentedButtonDefaults.itemShape(index, Role.entries.size),
-                icon = {},
-            ) {
-                Text(stringResource(if (role == Role.TECHNICIAN) R.string.technician else R.string.manager))
-            }
-        }
     }
 }
 
