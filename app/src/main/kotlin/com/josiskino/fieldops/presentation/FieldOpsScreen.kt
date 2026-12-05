@@ -25,6 +25,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -43,6 +44,8 @@ import com.josiskino.fieldops.headingFont
 import com.josiskino.fieldops.domain.InterventionEvidence
 import com.josiskino.fieldops.domain.Role
 import com.josiskino.fieldops.domain.SyncProgress
+import java.time.Instant
+import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -55,9 +58,17 @@ fun FieldOpsScreen(
 ) {
     var pane by rememberSaveable { mutableStateOf(WorkspacePane.OPERATIONS) }
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
+    var technicianId by rememberSaveable { mutableStateOf<String?>(null) }
     var mapSelectionId by rememberSaveable { mutableStateOf<String?>(null) }
     var showSettings by rememberSaveable { mutableStateOf(false) }
     val selection = state.interventions.firstOrNull { it.id == selectedId }
+    val now by produceState(Instant.now()) {
+        while (true) {
+            delay(30_000)
+            value = Instant.now()
+        }
+    }
+    val technicianSelection = state.technicians.firstOrNull { it.id == technicianId }
     val mapSelection = state.visibleInterventions.firstOrNull { it.id == mapSelectionId }
     val snackbar = remember { SnackbarHostState() }
     val failure = stringResource(R.string.action_failed)
@@ -143,7 +154,7 @@ fun FieldOpsScreen(
                         } else {
                             when (pane) {
                                 WorkspacePane.OPERATIONS -> if (state.role == Role.MANAGER) {
-                                    ManagerOverview(state)
+                                    ManagerOverview(state, now, { technicianId = it }, { pane = WorkspacePane.SYNC })
                                 } else {
                                     TechnicianInterventions(state.visibleInterventions, { selectedId = it }, { model.start(it) })
                                 }
@@ -156,6 +167,19 @@ fun FieldOpsScreen(
             }
             ConnectivityBanner(online)
         }
+    }
+
+    if (technicianSelection != null && state.role == Role.MANAGER && selection == null) {
+        TechnicianSummarySheet(
+            technicianSelection,
+            state.interventions.filter { it.technicianId == technicianSelection.id },
+            now = now,
+            onDismiss = { technicianId = null },
+            onOpen = {
+                technicianId = null
+                selectedId = it
+            },
+        )
     }
 
     if (mapSelection != null && pane == WorkspacePane.MAP && selection == null) {

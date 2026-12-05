@@ -1,6 +1,8 @@
 package com.josiskino.fieldops.presentation
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,6 +21,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -28,11 +31,19 @@ import androidx.compose.ui.unit.dp
 import com.josiskino.fieldops.R
 import com.josiskino.fieldops.domain.InterventionMetrics
 import com.josiskino.fieldops.domain.InterventionStatus
+import com.josiskino.fieldops.domain.isOverdue
+import java.time.Instant
 import kotlin.math.roundToInt
 
 @Composable
-internal fun ManagerOverview(state: WorkspaceUiState) {
+internal fun ManagerOverview(
+    state: WorkspaceUiState,
+    now: Instant,
+    onTechnician: (String) -> Unit,
+    onSync: () -> Unit,
+) {
     val metrics = state.metrics
+    val animatedCompletion by animateFloatAsState(metrics.completion)
     LazyColumn(
         modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -42,7 +53,7 @@ internal fun ManagerOverview(state: WorkspaceUiState) {
             MetricCard {
                 Text(stringResource(R.string.completion), style = MaterialTheme.typography.titleMedium)
                 Box(contentAlignment = Alignment.Center, modifier = Modifier.size(110.dp)) {
-                    CircularProgressIndicator(progress = { metrics.completion }, modifier = Modifier.fillMaxSize())
+                    CircularProgressIndicator(progress = { animatedCompletion }, modifier = Modifier.fillMaxSize())
                     Text(
                         stringResource(R.string.percent, (metrics.completion * 100).roundToInt()),
                         style = MaterialTheme.typography.headlineSmall,
@@ -55,7 +66,10 @@ internal fun ManagerOverview(state: WorkspaceUiState) {
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 MetricTile(stringResource(R.string.pending_count), metrics.pending, Modifier.weight(1f))
-                MetricTile(stringResource(R.string.error_count), metrics.errors, Modifier.weight(1f))
+                MetricTile(
+                    stringResource(R.string.error_count), metrics.errors,
+                    Modifier.weight(1f).clickable(onClick = onSync), error = metrics.errors > 0,
+                )
             }
         }
         item {
@@ -79,21 +93,34 @@ internal fun ManagerOverview(state: WorkspaceUiState) {
         }
         item { SectionHeading(stringResource(R.string.by_technician)) }
         items(state.technicians, key = { it.id }) { technician ->
-            val individual = InterventionMetrics.from(state.interventions.filter { it.technicianId == technician.id })
-            MetricCard {
+            val assigned = state.interventions.filter { it.technicianId == technician.id }
+            val individual = InterventionMetrics.from(assigned)
+            val overdue = assigned.count { it.isOverdue(now) }
+            MetricCard(Modifier.clickable { onTechnician(technician.id) }) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text(technician.name, fontWeight = FontWeight.SemiBold)
                     Text(stringResource(R.string.technician_summary, individual.completed, individual.eligible))
                 }
                 LinearProgressIndicator(progress = { individual.completion }, modifier = Modifier.fillMaxWidth())
+                if (overdue > 0) {
+                    Text(
+                        stringResource(R.string.overdue_count, overdue),
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
             }
         }
     }
 }
 
 @Composable
-private fun MetricTile(label: String, count: Int, modifier: Modifier) = MetricCard(modifier) {
-    Text(count.toString(), style = MaterialTheme.typography.headlineSmall)
+private fun MetricTile(label: String, count: Int, modifier: Modifier, error: Boolean = false) = MetricCard(modifier) {
+    Text(
+        count.toString(),
+        color = if (error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+        style = MaterialTheme.typography.headlineSmall,
+    )
     Text(label, style = MaterialTheme.typography.bodyMedium)
 }
 

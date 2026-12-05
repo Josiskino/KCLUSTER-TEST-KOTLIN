@@ -94,4 +94,7 @@
     <string name="continue_signature">Continue to signature</string>
     <string name="closure_requirements">Complete the checklist and take at least one photo to sign.</string>
     <string name="sync_rejected">The server rejected this change. The local evidence is retained.</string>
+    <string name="overdue">Overdue</string>
+    <string name="overdue_count">Overdue interventions: %1$d</string>
+    <string name="last_reported_activity">Last reported activity: %1$s</string>
 </resources>
