@@ -25,9 +25,7 @@ class FieldOpsData(
         context.applicationContext,
         FieldOpsDatabase::class.java,
         "fieldops.db",
-    ).addMigrations(
-        OUTBOX_MIGRATION, EVIDENCE_MIGRATION, ASSIGNMENT_MIGRATION, ACCEPTANCE_MIGRATION, LEGACY_OWNER_MIGRATION,
-    ).build()
+    ).addMigrations(*FIELD_OPS_MIGRATIONS).build()
 
     private val files = EvidenceFiles(context.filesDir.resolve("intervention-evidence"))
 
@@ -45,6 +43,9 @@ class FieldOpsData(
     )
     val preferences: WorkspacePreferences = DataStoreWorkspacePreferences(context)
 }
+
+internal val FIELD_OPS_MIGRATIONS: Array<Migration>
+    get() = arrayOf(OUTBOX_MIGRATION, EVIDENCE_MIGRATION, ASSIGNMENT_MIGRATION, ACCEPTANCE_MIGRATION, LEGACY_OWNER_MIGRATION)
 
 private val OUTBOX_MIGRATION = object : Migration(1, 2) {
     override fun migrate(db: SupportSQLiteDatabase) {
